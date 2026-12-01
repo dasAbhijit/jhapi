@@ -87,7 +87,7 @@ describe('Ask', () => {
 
     const g = fakeGemini([
       [[{ functionCall: { name: 'find_transactions', args: { text: 'swiggy', from: '2026-11-01' } } }]],
-      [[{ functionCall: { name: 'suggest_display_name', args: { payee: 'SWIGGY', show_as: 'Swiggy' } } }]],
+      [[{ functionCall: { name: 'propose_display_name', args: { payee: 'SWIGGY', show_as: 'Swiggy' } } }]],
       [[{ text: 'You paid **₹480** to SWIGGY this month:\n\n- 16 Nov, Food' }]],
       [[{ text: 'Done, it shows as Swiggy now.' }]],
     ])
@@ -125,13 +125,55 @@ describe('Ask', () => {
     await user.click(screen.getByRole('button', { name: 'Send' }))
     expect(await screen.findByText('Done, it shows as Swiggy now.')).toBeInTheDocument()
     const last = g.requests.at(-1)!.contents
-    expect(last.at(-1)!.parts[0].text).toMatch(/^\(The owner applied your suggestion: show SWIGGY as Swiggy\.\)\n\nThanks$/)
+    expect(last.at(-1)!.parts[0].text).toMatch(/^\(The owner applied: Show SWIGGY as “Swiggy”\.\)\n\nThanks$/)
     expect(last[0].parts[0].text).toBe('How much did I pay Swiggy this month?')
 
     // New chat starts again.
     await user.click(screen.getByRole('button', { name: 'New chat' }))
     expect(screen.queryByText('Done, it shows as Swiggy now.')).toBeNull()
     expect(screen.getByRole('button', { name: /How did my portfolio do this week/ })).toBeInTheDocument()
+  })
+
+  it('adds a fund and a goal that uses it in one answer; Apply all saves both to the sheet', async () => {
+    const user = userEvent.setup()
+    const { env, local } = setup()
+    await screen.findByText('Transactions in the sheet')
+    local.setGemini({ key: 'AIza-x', model: 'gemini-flash-latest', suggestions: true, seenIntro: true })
+    cleanup()
+    // A fake Gemini that reads the new fund's id from the first result and uses it in the goal.
+    let round = 0
+    setTestStreamer(async function* (_m, body) {
+      round++
+      if (round === 1) yield [{ functionCall: { name: 'propose_holding', args: { type: 'mf', name: 'New Index Fund', units: '10', price_rupees: 100, monthly_rupees: 3000 } } }]
+      else if (round === 2) {
+        const id = String(body.contents.at(-1)!.parts[0].functionResponse!.response.id)
+        yield [{ functionCall: { name: 'propose_goal', args: { name: 'Car', cost_today_rupees: 800000, target_year: 2030, shares: [{ holding_id: id, pct: 100 }] } } }]
+      } else yield [{ text: 'I proposed the fund and the goal; apply them when ready.' }]
+    })
+    const transport: Transport = async (_url, body) => JSON.stringify(env.call(JSON.parse(body)))
+    render(
+      <MemoryRouter initialEntries={['/ask']}>
+        <StoreProvider local={local} transport={transport}>
+          <App />
+        </StoreProvider>
+      </MemoryRouter>,
+    )
+    await user.type(screen.getByLabelText('Your question'), 'Add my new index fund and a car goal for 2030 funded by it')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await screen.findByText(/I proposed the fund and the goal/)
+    expect(screen.getByRole('group', { name: 'Suggested change: Add Mutual fund: New Index Fund' })).toBeInTheDocument()
+    const goalCard = screen.getByRole('group', { name: 'Suggested change: Add the goal Car' })
+    expect(within(goalCard).getByText('Set aside: New Index Fund 100%')).toBeInTheDocument()
+    expect(env.tab('Goals').slice(1)).toEqual([])
+
+    await user.click(screen.getByRole('button', { name: 'Apply all 2' }))
+    expect(screen.getAllByText(/Applied\. It syncs/)).toHaveLength(2)
+    await waitFor(() => {
+      const fund = env.tab('Holdings').slice(1).find((r) => r[1] === 'New Index Fund')
+      expect(fund?.slice(2, 7)).toEqual(['Mutual fund', '', '', '10', 100])
+      const goal = env.tab('Goals').slice(1).find((r) => r[1] === 'Car')
+      expect(goal?.[7]).toBe(`${fund![0]}:100`)
+    })
   })
 
   it('keeps answering while the owner looks at another tab, and Stop still works after coming back', async () => {

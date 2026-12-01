@@ -145,7 +145,7 @@ Every requirement starts as **Planned**. The milestone column refers to the buil
 | J3 | Gemini gets data only through read-only lookups run on the device; every number in an answer comes from a lookup | M7a | Auto (fake Gemini tests); Open for a real key on the owner's iPhone |
 | J4 | Account and card numbers, reference numbers, notes, email text and the secret code are never sent to Gemini | M7a | Auto (fake Gemini tests); Open for a real key on the owner's iPhone |
 | J5 | Each answer shows what Gemini saw. Before the first question, a card says what is and is not sent, including the free-tier note | M7a | Auto (fake Gemini tests); Open for a real key on the owner's iPhone |
-| J6 | Gemini can suggest a category or display name change; nothing changes until the owner taps Apply, and applied changes sync like any edit | M7a | Auto (fake Gemini tests); Open for a real key on the owner's iPhone |
+| J6 | Gemini can propose any change the app can make (holdings, goals and their set-aside holdings, transaction corrections and additions, names, rules, update prices, read email); nothing changes until the owner taps Apply (or Apply all), and applied changes sync like any edit | M7a | Auto (fake Gemini tests); Open for a real key on the owner's iPhone |
 | J7 | Answers can link into Transactions with the matching rows | M7a | Auto (fake Gemini tests); Open for a real key on the owner's iPhone |
 | J8 | Ask says its answers are model output from the owner's data, not financial advice | M7a | Auto (fake Gemini tests); Open for a real key on the owner's iPhone |
 

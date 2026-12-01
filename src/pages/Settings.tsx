@@ -269,7 +269,7 @@ function GeminiCard() {
         </select>
       </label>
       <label className="check">
-        <input type="checkbox" checked={gemini.suggestions} onChange={(e) => setGemini({ ...gemini, suggestions: e.target.checked })} /> Let Gemini suggest category and name changes (nothing changes until you tap Apply)
+        <input type="checkbox" checked={gemini.suggestions} onChange={(e) => setGemini({ ...gemini, suggestions: e.target.checked })} /> Let Gemini propose changes: holdings, goals, which funds go to which goal, transaction corrections, names and rules (each is a card; nothing changes until you tap Apply)
       </label>
       <p className="muted small">On Gemini's free tier, Google may use what is sent to improve its products, and people may read it; turning on billing for the key's project stops that. If the chosen model is busy, Ask tries Flash-Lite.</p>
     </section>

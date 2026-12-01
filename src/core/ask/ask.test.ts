@@ -47,7 +47,7 @@ describe('lookups', () => {
   it('finds transactions by display name, with a link into Transactions', () => {
     const r = runLookup('find_transactions', { from: '2026-10-01', text: 'swiggy' }, DATA, TODAY)
     expect(r.result).toMatchObject({ matches: 3, total_rupees: 1300, shown: 3 })
-    expect((r.result as { transactions: unknown[] }).transactions[0]).toEqual({ date: '2026-11-12', rupees: 520, direction: 'out', payee: 'Swiggy', category: 'Food', account: 'ICICI Card' })
+    expect((r.result as { transactions: unknown[] }).transactions[0]).toEqual({ id: 'b', date: '2026-11-12', rupees: 520, direction: 'out', payee: 'Swiggy', category: 'Food', account: 'ICICI Card' })
     expect(r.link).toEqual({ label: 'See 3 “swiggy” transactions', q: 'swiggy' })
   })
 
@@ -69,17 +69,18 @@ describe('lookups', () => {
     for (const secret of ['1111', '4444', '600000000001', '700000000002', '123456', 'secret note', 'gm1', 'private', 'Folio', '123456789']) expect(out).not.toContain(secret)
   })
 
-  it('a suggestion is a card, not a change', () => {
-    const r = runLookup('suggest_category', { payee: 'NETFLIX', category: 'Subscriptions', rule: true }, DATA, TODAY, () => 's1')
-    expect(r.suggestion).toEqual({ kind: 'category', id: 's1', payee: 'NETFLIX', counterparties: ['NETFLIX'], category: 'Subscriptions', rule: true, txnIds: ['d', 'e', 'f'], totalPaise: 194700 })
-    expect(r.result).toMatchObject({ shown: true, transactions: 3 })
-    expect(runLookup('suggest_display_name', { payee: 'Swiggy', show_as: 'Swiggy food' }, DATA, TODAY, () => 's2').suggestion).toMatchObject({ kind: 'name', counterparty: 'SWIGGY', showAs: 'Swiggy food', rows: 4 })
-    expect(runLookup('suggest_category', { payee: 'NOBODY', category: 'Food' }, DATA, TODAY).suggestion).toBeUndefined()
+  it('a proposal is a card, not a change', () => {
+    const r = runLookup('propose_category', { payee: 'NETFLIX', category: 'Subscriptions', rule: true }, DATA, TODAY, () => 's1')
+    expect(r.suggestion).toMatchObject({ title: 'NETFLIX → Subscriptions', lines: ['3 transactions (₹1,947) move to Subscriptions', 'Future ones from this payee go there too'] })
+    expect(r.suggestion!.ops.map((o) => o.op)).toEqual(['txns', 'rule'])
+    expect(r.result).toMatchObject({ shown: true })
+    expect(runLookup('propose_display_name', { payee: 'Swiggy', show_as: 'Swiggy food' }, DATA, TODAY, () => 's2').suggestion).toMatchObject({ title: 'Show Swiggy as “Swiggy food”', ops: [{ op: 'name', counterparty: 'SWIGGY', showAs: 'Swiggy food' }] })
+    expect(runLookup('propose_category', { payee: 'NOBODY', category: 'Food' }, DATA, TODAY).result).toMatchObject({ shown: false, error: expect.stringMatching(/No transactions/) })
   })
 
   it('offers the suggestion tools only when allowed', () => {
-    expect(toolDeclarations(false).map((t) => t.name)).not.toContain('suggest_category')
-    expect(toolDeclarations(true).map((t) => t.name)).toContain('suggest_display_name')
+    expect(toolDeclarations(false).map((t) => t.name)).not.toContain('propose_holding')
+    expect(toolDeclarations(true).map((t) => t.name)).toEqual(expect.arrayContaining(['propose_holding', 'propose_goal', 'propose_goal_share', 'propose_transaction_edit', 'propose_new_transaction', 'propose_rule', 'propose_app_action']))
   })
 })
 
@@ -101,6 +102,66 @@ const base = (stream: Streamer, extra: Partial<Parameters<typeof runTurn>[0]> = 
   history: [] as Content[], question: 'How much on food this month?', system: systemPrompt(TODAY), tools: toolDeclarations(true), stream, model: 'gemini-flash-latest',
   fallbackModel: 'gemini-flash-lite-latest', signal: new AbortController().signal,
   runTool: (name: string, args: Record<string, unknown>) => runLookup(name, args, DATA, TODAY).result as Record<string, unknown>, ...extra,
+})
+
+describe('proposals', () => {
+  const run = (name: string, args: Record<string, unknown>, data = DATA) => {
+    let n = 0
+    return runLookup(name, args, data, TODAY, () => `new${++n}`)
+  }
+
+  it('adds a holding, valued from what was given; units given count as of today', () => {
+    const r = run('propose_holding', { type: 'mf', name: 'Example Index Fund', code: 'INF000A01AB1', units: '100.5', price_rupees: 50, invested_rupees: 4000, monthly_rupees: 2000 })
+    expect(r.suggestion).toMatchObject({ title: 'Add Mutual fund: Example Index Fund', lines: expect.arrayContaining(['Units: 100.5', 'Price: ₹50', 'Monthly: ₹2,000', 'Value today: ₹5,025']) })
+    const op = r.suggestion!.ops[0] as { op: 'holding'; holding: Holding }
+    expect(op.holding).toMatchObject({ type: 'mf', units: '100.5', pricePaise: 5000, investedPaise: 400000, monthlyPaise: 200000, unitsDate: TODAY, deleted: false })
+  })
+
+  it('edits only the fields given, shows before and after, and refuses bad values', () => {
+    const r = run('propose_holding', { id: 'f1', units: '120', rate_pct: 12 })
+    expect(r.suggestion).toMatchObject({ title: 'Change Example Flexi Cap Fund', lines: ['Units: 100 → 120', 'Rate %: — → 12', 'Value today: ₹12,000'], link: { to: '/portfolio/f1' } })
+    expect((r.suggestion!.ops[0] as { holding: Holding }).holding).toMatchObject({ id: 'f1', name: 'Example Flexi Cap Fund', units: '120', ratePct: 12, notes: 'Folio 123456789 · from CAS' })
+    expect(run('propose_holding', { id: 'f1', units: 'lots' }).result).toMatchObject({ shown: false, error: 'units must be a number like 123.456.' })
+    expect(run('propose_holding', { id: 'nope' }).result).toMatchObject({ shown: false })
+    expect(run('propose_holding', { name: 'No type' }).result).toMatchObject({ error: 'A new holding needs a type.' })
+    expect(run('propose_holding', { id: 'f1', remove: true }).suggestion).toMatchObject({ title: 'Remove Example Flexi Cap Fund', ops: [{ op: 'holding', holding: { id: 'f1', deleted: true } }] })
+  })
+
+  it('adds a goal with holdings set aside, and refuses more than 100% of a holding', () => {
+    const r = run('propose_goal', { name: 'Car', cost_today_rupees: 800000, target_year: 2030, monthly_sip_rupees: 5000, shares: [{ holding_id: 'f1', pct: 0 }] })
+    expect(r.suggestion).toMatchObject({ title: 'Add the goal Car' })
+    expect(run('propose_goal', { name: 'Car', cost_today_rupees: 800000, shares: [{ holding_id: 'f1', pct: 50 }] }).result).toMatchObject({ error: expect.stringMatching(/150% across goals/) })
+    expect(run('propose_goal', { name: 'Car', cost_today_rupees: 800000, shares: [{ holding_id: 'l1', pct: 10 }] }).result).toMatchObject({ error: expect.stringMatching(/is a loan/) })
+    const edit = run('propose_goal', { id: 'g1', top_up_pct: 5, target_year: 2035 })
+    expect(edit.suggestion!.lines).toEqual(['Target year: 2036 → 2035', 'Yearly top-up %: 10 → 5'])
+  })
+
+  it('sets one holding aside for one goal', () => {
+    const r = run('propose_goal_share', { goal_id: 'g1', holding_id: 'f1', pct: 60 })
+    expect(r.suggestion).toMatchObject({ title: 'Example Flexi Cap Fund for College: 100% → 60%', ops: [{ op: 'goal', goal: { id: 'g1', tags: [{ holdingId: 'f1', pct: 60 }] } }] })
+  })
+
+  it('corrects, leaves out or removes a transaction, and adds one by hand', () => {
+    const r = run('propose_transaction_edit', { id: 'a', category: 'Groceries', amount_rupees: 450, counted: false })
+    expect(r.suggestion!.lines).toEqual(['Category: Food → Groceries', 'Amount: ₹480 → ₹450', 'Left out of totals'])
+    expect((r.suggestion!.ops[0] as { txns: Txn[] }).txns[0]).toMatchObject({ id: 'a', category: 'Groceries', amountPaise: 45000, status: 'ignored', reference: '600000000001' })
+    expect(run('propose_transaction_edit', { id: 'a', remove: true }).suggestion).toMatchObject({ ops: [{ op: 'txns', txns: [{ id: 'a', deleted: true }] }] })
+    const add = run('propose_new_transaction', { date: '2026-11-15', amount_rupees: 200, direction: 'out', payee: 'Chai stall', category: 'Food', account: 'axis bank' })
+    expect(add.suggestion).toMatchObject({ title: 'Add payment to Chai stall, ₹200', lines: ['Date: 2026-11-15', 'Category: Food', 'Account: Axis Bank'] })
+    expect((add.suggestion!.ops[0] as { txns: Txn[] }).txns[0]).toMatchObject({ account: 'axis-bank-1111', status: 'manual', source: 'app', direction: 'debit', amountPaise: 20000 })
+  })
+
+  it('adds a rule, and runs app actions', () => {
+    expect(run('propose_rule', { contains: 'netflix', category: 'Subscriptions', apply_to_past: true }).suggestion).toMatchObject({ lines: [expect.any(String), '3 past transactions move too'], ops: [{ op: 'rule', applyToPast: true, rule: { contains: 'netflix', category: 'Subscriptions' } }] })
+    expect(run('propose_app_action', { action: 'update_prices' }).suggestion!.ops).toEqual([{ op: 'prices' }])
+  })
+
+  it('lookups give the ids proposals need', () => {
+    const h = runLookup('holdings_summary', {}, DATA, TODAY).result as { holdings: { id: string; type: string }[] }
+    expect(h.holdings[0]).toMatchObject({ id: 'f1', type: 'mf' })
+    const g = runLookup('goals_summary', {}, DATA, TODAY).result as { goals: { id: string; holdings_set_aside: { holding_id: string }[] }[] }
+    expect(g.goals[0]).toMatchObject({ id: 'g1', holdings_set_aside: [{ holding_id: 'f1' }] })
+  })
 })
 
 describe('the lookup loop', () => {

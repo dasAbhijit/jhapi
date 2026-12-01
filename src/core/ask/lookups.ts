@@ -16,6 +16,7 @@ import { CLASS_LABELS, HOLDING_TYPES, valueHolding, type Holding } from '../hold
 import { loanStatus } from '../loans'
 import type { Snapshot as NetWorthSnapshot } from '../networth'
 import { accountName, counts, type Txn } from '../records'
+import { PROPOSAL_NAMES, proposalTools, runProposal, type Proposal } from './proposals'
 
 export interface AskData {
   transactions: Txn[]
@@ -36,10 +37,8 @@ export interface Seen {
   rows: number
 }
 
-/** A suggested change for the owner to Apply or Dismiss. */
-export type Suggestion =
-  | { kind: 'category'; id: string; payee: string; counterparties: string[]; category: string; rule: boolean; txnIds: string[]; totalPaise: number }
-  | { kind: 'name'; id: string; payee: string; counterparty: string; showAs: string; rows: number }
+/** A suggested change for the owner to Apply or Dismiss (see proposals.ts). */
+export type Suggestion = Proposal
 
 /** A link back into Transactions, e.g. "See 34 Food transactions". */
 export interface AskLink {
@@ -113,29 +112,12 @@ export function toolDeclarations(suggestions: boolean) {
       parameters: { type: 'object', properties: { period: { type: 'string', enum: ['week', 'month', 'year'] } } },
     },
   ]
-  if (suggestions) {
-    tools.push(
-      {
-        name: 'suggest_category',
-        description: "Suggest moving all of a payee's transactions to a category (and optionally a rule for future ones). The owner sees a card and decides; nothing changes until they tap Apply.",
-        parameters: {
-          type: 'object',
-          properties: { payee: { type: 'string', description: 'The payee name as the lookups showed it.' }, category: { type: 'string' }, rule: { type: 'boolean', description: 'Also file future transactions from this payee under it.' } },
-          required: ['payee', 'category'],
-        },
-      },
-      {
-        name: 'suggest_display_name',
-        description: "Suggest a friendlier name to show for a payee (the bank's name stays underneath). The owner decides; nothing changes until Apply.",
-        parameters: { type: 'object', properties: { payee: { type: 'string' }, show_as: { type: 'string' } }, required: ['payee', 'show_as'] },
-      },
-    )
-  }
+  if (suggestions) tools.push(...proposalTools())
   return tools
 }
 
 export const LOOKUP_NAMES = ['today', 'spending_by', 'find_transactions', 'recurring_payments', 'holdings_summary', 'loans_summary', 'goals_summary', 'portfolio_changes']
-export const SUGGESTION_NAMES = ['suggest_category', 'suggest_display_name']
+export const SUGGESTION_NAMES = PROPOSAL_NAMES
 
 export function runLookup(name: string, args: Record<string, unknown>, data: AskData, today: ISODate, newId: () => string = () => crypto.randomUUID()): LookupResult {
   const names = aliasMap(data.names)
@@ -194,7 +176,7 @@ export function runLookup(name: string, args: Record<string, unknown>, data: Ask
         .filter((t) => (dir === 'out' ? t.direction === 'debit' : dir === 'in' ? t.direction === 'credit' : true))
         .sort((a, b) => (a.date === b.date ? b.time.localeCompare(a.time) : b.date.localeCompare(a.date)))
       const rows = hits.slice(0, 50).map((t) => ({
-        date: t.date, rupees: rs(t.amountPaise), direction: t.direction === 'debit' ? 'out' : 'in', payee: display(t), category: t.category, account: accountName(t.account),
+        id: t.id, date: t.date, rupees: rs(t.amountPaise), direction: t.direction === 'debit' ? 'out' : 'in', payee: display(t), category: t.category, account: accountName(t.account),
       }))
       const q = str(args.text) || str(args.category)
       return {
@@ -237,7 +219,8 @@ export function runLookup(name: string, args: Record<string, unknown>, data: Ask
       const rows = assets.map((h) => {
         const v = valueHolding(h, today)
         return {
-          name: h.name, type: HOLDING_TYPES[h.type].label, class: CLASS_LABELS[HOLDING_TYPES[h.type].cls], value_rupees: rs(v.valuePaise),
+          id: h.id, name: h.name, type: h.type, type_label: HOLDING_TYPES[h.type].label, class: CLASS_LABELS[HOLDING_TYPES[h.type].cls], value_rupees: rs(v.valuePaise),
+          code: h.code || null, units: h.units || null, price_rupees: h.pricePaise === null ? null : rs(h.pricePaise), rate_pct: h.ratePct, start_date: h.startDate || null, maturity_date: h.maturityDate || null,
           invested_rupees: h.investedPaise === null ? null : rs(h.investedPaise), monthly_sip_rupees: h.monthlyPaise ? rs(h.monthlyPaise) : null,
           how: { calc: 'calculated from rate and dates', price: 'units × latest price', manual: 'value typed by the owner', loan: 'loan schedule' }[v.method], as_of: v.asOf || null,
           missing: v.missing ?? null,
@@ -259,7 +242,10 @@ export function runLookup(name: string, args: Record<string, unknown>, data: Ask
           const s = loanStatus({ principalPaise: h.investedPaise, ratePct: h.ratePct, months: h.tenureMonths, firstEmiDate: h.startDate }, today)
           emi = { emi_rupees: rs(s.emiPaise), rate_pct: s.ratePct, emis_left: s.emisLeft, next_emi: s.nextEmiDate, interest_paid_rupees: rs(s.interestPaidPaise) }
         }
-        return { name: h.name, type: HOLDING_TYPES[h.type].label, outstanding_rupees: rs(-v.valuePaise), ...emi }
+        return {
+          id: h.id, name: h.name, type: h.type, type_label: HOLDING_TYPES[h.type].label, outstanding_rupees: rs(-v.valuePaise), borrowed_rupees: h.investedPaise === null ? null : rs(h.investedPaise),
+          tenure_months: h.tenureMonths, first_emi: h.startDate || null, ...emi,
+        }
       })
       return { result: { loans: rows }, seen: { name, about: 'each loan', rows: rows.length } }
     }
@@ -269,10 +255,10 @@ export function runLookup(name: string, args: Record<string, unknown>, data: Ask
         .map((g) => {
           const v = viewGoal(g, data.holdings, today)
           return {
-            name: g.name, target_year: g.targetYear, cost_today_rupees: rs(g.costTodayPaise), cost_then_rupees: rs(v.plan.futureCostPaise), inflation_pct: g.inflationPct,
+            id: g.id, name: g.name, target_year: g.targetYear, own_monthly_sip_rupees: rs(g.sipPaise), return_pct_set: g.returnPct, cost_today_rupees: rs(g.costTodayPaise), cost_then_rupees: rs(v.plan.futureCostPaise), inflation_pct: g.inflationPct,
             set_aside_rupees: rs(v.fundedTodayPaise), sip_now_rupees: rs(v.totalSipPaise), yearly_top_up_pct: v.topUpPct, sip_needed_to_start_rupees: rs(v.plan.sipNeededPaise),
             expected_return_pct: v.returnPct, on_track: v.plan.onTrack, chance_pct: Math.round(v.forecast.chance * 100),
-            holdings_set_aside: v.parts.map((p) => ({ holding: p.holding.name, share_pct: p.pct })),
+            holdings_set_aside: v.parts.map((p) => ({ holding_id: p.holding.id, holding: p.holding.name, share_pct: p.pct })),
           }
         })
       return { result: { goals: rows }, seen: { name, about: 'each goal', rows: rows.length } }
@@ -296,30 +282,10 @@ export function runLookup(name: string, args: Record<string, unknown>, data: Ask
         seen: { name, about: view === 'week' ? 'last 7 days' : view === 'month' ? 'last 4 weeks' : 'last 12 months', rows: rows.length },
       }
     }
-    case 'suggest_category': {
-      const payee = str(args.payee)
-      const category = str(args.category)
-      const key = senderKey(payee, names)
-      const hits = data.transactions.filter((t) => !t.deleted && key && senderKey(t.counterparty, names) === key && t.category !== category)
-      if (!payee || !category || hits.length === 0) {
-        return { result: { shown: false, reason: hits.length === 0 ? 'no transactions from that payee to change' : 'payee and category are needed' }, seen: { name, about: `“${payee}” → ${category}`, rows: 0 } }
-      }
-      const suggestion: Suggestion = {
-        kind: 'category', id: newId(), payee: shownName(hits[0].counterparty, names).title, counterparties: [...new Set(hits.map((t) => t.counterparty))], category, rule: args.rule === true,
-        txnIds: hits.map((t) => t.id), totalPaise: hits.reduce((s, t) => s + t.amountPaise, 0),
-      }
-      return { result: { shown: true, transactions: hits.length, note: 'Shown to the owner as a card. Nothing has changed; they decide.' }, seen: { name, about: `“${payee}” → ${category}`, rows: hits.length }, suggestion }
-    }
-    case 'suggest_display_name': {
-      const payee = str(args.payee)
-      const showAs = str(args.show_as).slice(0, 100)
-      const key = senderKey(payee, names)
-      const hits = data.transactions.filter((t) => !t.deleted && key && senderKey(t.counterparty, names) === key)
-      if (!showAs || hits.length === 0) return { result: { shown: false, reason: 'no transactions from that payee' }, seen: { name, about: `“${payee}” → “${showAs}”`, rows: 0 } }
-      const suggestion: Suggestion = { kind: 'name', id: newId(), payee: shownName(hits[0].counterparty, names).title, counterparty: hits[0].counterparty, showAs, rows: hits.length }
-      return { result: { shown: true, transactions: hits.length, note: 'Shown to the owner as a card. Nothing has changed; they decide.' }, seen: { name, about: `“${payee}” → “${showAs}”`, rows: hits.length }, suggestion }
-    }
-    default:
+    default: {
+      const proposal = runProposal(name, args, data, today, newId)
+      if (proposal) return proposal
       return { result: { error: `There is no lookup called ${name}.` }, seen: { name, about: 'not a lookup Jhapi offers', rows: 0 } }
+    }
   }
 }

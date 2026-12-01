@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { GeminiError, httpStreamer, runTurn, systemPrompt } from '../core/ask/gemini'
 import { runLookup, toolDeclarations, type AskData, type Suggestion } from '../core/ask/lookups'
-import { formatRupees } from '../core/money'
 import { endRun, getSession, resetSession, setSession, startRun, stopRun, testStreamer, updateMessage, useAskSession, type AskMessage } from '../data/askSession'
 import { FALLBACK_MODEL } from '../data/localStore'
 import { useStore } from '../data/storeContext'
@@ -27,8 +26,27 @@ const LOOKUP_LABEL: Record<string, string> = {
   loans_summary: 'Loans',
   goals_summary: 'Goals',
   portfolio_changes: 'Portfolio changes',
-  suggest_category: 'Suggested category',
-  suggest_display_name: 'Suggested name',
+  propose_category: 'Proposed category',
+  propose_display_name: 'Proposed name',
+  propose_rule: 'Proposed rule',
+  propose_transaction_edit: 'Proposed correction',
+  propose_new_transaction: 'Proposed transaction',
+  propose_holding: 'Proposed holding change',
+  propose_goal: 'Proposed goal change',
+  propose_goal_share: 'Proposed set-aside',
+  propose_app_action: 'Proposed action',
+}
+
+/** Applies a proposal to the answer's working copy of the data, so later proposals can build on it. */
+function foldIn(d: AskData, p: Suggestion) {
+  for (const o of p.ops) {
+    if (o.op === 'holding') d.holdings = [...d.holdings.filter((h) => h.id !== o.holding.id), o.holding]
+    else if (o.op === 'goal') d.goals = [...d.goals.filter((g) => g.id !== o.goal.id), o.goal]
+    else if (o.op === 'txns') {
+      const ids = new Set(o.txns.map((t) => t.id))
+      d.transactions = [...d.transactions.filter((t) => !ids.has(t.id)), ...o.txns]
+    }
+  }
 }
 
 let nextId = 0
@@ -45,6 +63,7 @@ function Intro({ onDone }: { onDone: () => void }) {
         <li><strong>Sent:</strong> dates, amounts, payee display names, categories, bank names without numbers, holding and goal names, and totals worked out from them.</li>
         <li><strong>Never sent:</strong> account or card numbers, reference numbers, balances, notes, email text, your sheet's address or secret code.</li>
         <li>Under every answer, <em>What Gemini saw</em> lists each lookup and how many rows went out.</li>
+        <li>Gemini can <strong>propose</strong> changes (add a holding or goal, set funds aside, correct a transaction, add a rule…). Each is a card; nothing changes until you tap <strong>Apply</strong>.</li>
       </ul>
       <p className="banner warn stacked">
         <span>On Gemini's free tier, Google may use what is sent to improve its products, and people may read it. Turning on billing for the key's Google Cloud project stops that. A key made just for Jhapi is best.</span>
@@ -55,19 +74,16 @@ function Intro({ onDone }: { onDone: () => void }) {
 }
 
 function SuggestionCard({ s, state, onApply, onDismiss }: { s: Suggestion; state: string; onApply: () => void; onDismiss: () => void }) {
-  const nav = useNavigate()
-  const what =
-    s.kind === 'category'
-      ? `Move ${s.txnIds.length} transaction${s.txnIds.length === 1 ? '' : 's'} from ${s.payee} (${formatRupees(s.totalPaise)}) to ${s.category}${s.rule ? ', and file future ones there too' : ''}.`
-      : `Show ${s.payee} as “${s.showAs}” (${s.rows} transaction${s.rows === 1 ? '' : 's'}). The bank's name stays underneath.`
   return (
-    <div className="suggestion" role="group" aria-label="Suggested change">
-      <strong>Suggested change</strong>
-      <span>{what}</span>
+    <div className="suggestion" role="group" aria-label={`Suggested change: ${s.title}`}>
+      <strong>{s.title}</strong>
+      <ul className="tight">
+        {s.lines.map((l, i) => <li key={i}>{l}</li>)}
+      </ul>
       {state === 'open' ? (
         <span className="btn-row">
           <button type="button" className="btn primary small" onClick={onApply}>Apply</button>
-          <button type="button" className="btn small" onClick={() => nav(`/transactions?q=${encodeURIComponent(s.payee)}`)}>Review in Transactions</button>
+          {s.link && <Link className="btn small" to={s.link.to}>{s.link.label}</Link>}
           <button type="button" className="btn small" onClick={onDismiss}>Dismiss</button>
         </span>
       ) : (
@@ -89,6 +105,11 @@ function Answer({ m, onApply, onDismiss }: { m: AskMessage; onApply: (sid: strin
       {m.suggestions.map(({ s, state }) => (
         <SuggestionCard key={s.id} s={s} state={state} onApply={() => onApply(s.id)} onDismiss={() => onDismiss(s.id)} />
       ))}
+      {m.done && m.suggestions.filter((x) => x.state === 'open').length > 1 && (
+        <button type="button" className="btn primary small" onClick={() => m.suggestions.filter((x) => x.state === 'open').forEach((x) => onApply(x.s.id))}>
+          Apply all {m.suggestions.filter((x) => x.state === 'open').length}
+        </button>
+      )}
       {m.done && (
         <>
           {m.seen.length > 0 && (
@@ -114,7 +135,7 @@ function Answer({ m, onApply, onDismiss }: { m: AskMessage; onApply: (sid: strin
 }
 
 export default function Ask() {
-  const { config, data, gemini, setGemini, saveTxns, saveRule, setDisplayName } = useStore()
+  const { config, data, gemini, setGemini, saveTxns, saveRule, setDisplayName, saveHolding, saveGoal, refreshPrices, readInbox } = useStore()
   const session = useAskSession()
   const [draft, setDraft] = useState('')
   const end = useRef<HTMLDivElement | null>(null)
@@ -142,6 +163,7 @@ export default function Ask() {
     setDraft('')
     const signal = startRun()
     if (!signal) return
+    // A working copy: each proposal in this answer builds on the ones before it (add a fund, then set it aside for a goal).
     const askData: AskData = {
       transactions: data.transactions, holdings: data.holdings, goals: data.goals, names: data.names, netWorth: data.netWorth, fundBuys: data.fundBuys ?? [],
       lastInboxRun: data.lastInboxRun, pulledAt: data.pulledAt,
@@ -156,10 +178,13 @@ export default function Ask() {
         model: gemini.model,
         fallbackModel: FALLBACK_MODEL,
         signal,
+        // Room for lookups plus a few proposals in one answer.
+        maxLookups: 10,
         onText: (text) => updateMessage(answerId, (m) => ({ ...m, text, working: undefined })),
         onLookup: (name) => updateMessage(answerId, (m) => ({ ...m, working: name })),
         runTool: (name, args) => {
           const out = runLookup(name, args, askData, today)
+          if (out.suggestion) foldIn(askData, out.suggestion)
           updateMessage(answerId, (m) => ({
             ...m,
             seen: [...m.seen, out.seen],
@@ -191,23 +216,21 @@ export default function Ask() {
   }
   const apply = (sid: string) => {
     const hit = findSuggestion(sid)
-    if (!hit || !data) return
-    const s = hit.x.s
-    if (s.kind === 'category') {
-      if (s.rule) {
-        for (const c of s.counterparties) saveRule({ id: crypto.randomUUID(), contains: c, category: s.category, updatedAt: '', deleted: false }, true)
-      }
-      const ids = new Set(s.txnIds)
-      saveTxns(data.transactions.filter((t) => ids.has(t.id)).map((t) => ({ ...t, category: s.category })))
-      mark(sid, 'applied', `The owner applied your suggestion: ${s.payee} → ${s.category}.`)
-    } else {
-      setDisplayName(s.counterparty, s.showAs)
-      mark(sid, 'applied', `The owner applied your suggestion: show ${s.payee} as ${s.showAs}.`)
+    if (!hit || hit.x.state !== 'open') return
+    for (const o of hit.x.s.ops) {
+      if (o.op === 'holding') saveHolding(o.holding)
+      else if (o.op === 'goal') saveGoal(o.goal)
+      else if (o.op === 'txns') saveTxns(o.txns)
+      else if (o.op === 'rule') saveRule(o.rule, o.applyToPast)
+      else if (o.op === 'name') setDisplayName(o.counterparty, o.showAs)
+      else if (o.op === 'prices') void refreshPrices()
+      else if (o.op === 'inbox') void readInbox()
     }
+    mark(sid, 'applied', `The owner applied: ${hit.x.s.title}.`)
   }
   const dismiss = (sid: string) => {
     const hit = findSuggestion(sid)
-    if (hit) mark(sid, 'dismissed', `The owner dismissed your suggestion about ${hit.x.s.payee}.`)
+    if (hit) mark(sid, 'dismissed', `The owner dismissed: ${hit.x.s.title}.`)
   }
 
   const submit = (e: FormEvent) => {
