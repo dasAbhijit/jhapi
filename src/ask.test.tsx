@@ -134,6 +134,53 @@ describe('Ask', () => {
     expect(screen.getByRole('button', { name: /How did my portfolio do this week/ })).toBeInTheDocument()
   })
 
+  it('keeps answering while the owner looks at another tab, and Stop still works after coming back', async () => {
+    const user = userEvent.setup()
+    const { local } = setup()
+    await screen.findByText('Transactions in the sheet')
+    local.setGemini({ key: 'AIza-x', model: 'gemini-flash-latest', suggestions: true, seenIntro: true })
+    cleanup()
+
+    // Gemini answers only when the test lets it.
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    setTestStreamer(async function* () {
+      await gate
+      yield [{ text: 'Your portfolio was flat this week.' }]
+    })
+    render(
+      <MemoryRouter initialEntries={['/ask']}>
+        <StoreProvider local={local} transport={async () => '{"ok":false}'}>
+          <App />
+        </StoreProvider>
+      </MemoryRouter>,
+    )
+    await user.click(screen.getByRole('button', { name: /How did my portfolio do this week/ }))
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+
+    // Away to Transactions while Gemini is still working, then back.
+    await user.click(screen.getByRole('link', { name: 'Transactions' }))
+    release()
+    await new Promise((r) => setTimeout(r, 20))
+    await user.click(screen.getByRole('link', { name: 'Ask' }))
+    expect(await screen.findByText('Your portfolio was flat this week.')).toBeInTheDocument()
+    expect(screen.queryByText('Stopped.')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument()
+
+    // A slow answer can still be stopped after leaving and coming back.
+    setTestStreamer(async function* (_m, _b, signal) {
+      await new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))))
+      yield []
+    })
+    await user.type(screen.getByLabelText('Your question'), 'And last month?')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await user.click(screen.getByRole('link', { name: 'Home' }))
+    await user.click(screen.getByRole('link', { name: 'Ask' }))
+    await user.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(await screen.findByText('Stopped.')).toBeInTheDocument()
+    expect(screen.getByText('Your portfolio was flat this week.')).toBeInTheDocument()
+  })
+
   it('without a key, points to Settings; errors read plainly', async () => {
     const user = userEvent.setup()
     const { local } = setup()

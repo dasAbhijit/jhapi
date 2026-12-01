@@ -29,9 +29,30 @@ export interface AskSession {
   history: Content[]
   /** What the owner did with suggestions since the last question, told to Gemini with the next one. */
   notes: string[]
+  /** A question is being answered. It keeps going when the owner switches tabs. */
+  running: boolean
 }
 
-let session: AskSession = { messages: [], history: [], notes: [] }
+let session: AskSession = { messages: [], history: [], notes: [], running: false }
+/** The answer in progress, so Stop works from any visit to the Ask tab. Not tied to the screen. */
+let controller: AbortController | null = null
+
+/** Starts a question: returns its signal, or null if one is already running. */
+export function startRun(): AbortSignal | null {
+  if (controller) return null
+  controller = new AbortController()
+  setSession((s) => ({ ...s, running: true }))
+  return controller.signal
+}
+
+export function endRun() {
+  controller = null
+  setSession((s) => ({ ...s, running: false }))
+}
+
+export function stopRun() {
+  controller?.abort()
+}
 const listeners = new Set<() => void>()
 
 export function getSession(): AskSession {
@@ -59,7 +80,9 @@ export function testStreamer(): Streamer | null {
 }
 
 export function resetSession() {
-  setSession({ messages: [], history: [], notes: [] })
+  controller?.abort()
+  controller = null
+  setSession({ messages: [], history: [], notes: [], running: false })
 }
 
 export function useAskSession(): AskSession {

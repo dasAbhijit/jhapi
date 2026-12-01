@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { GeminiError, httpStreamer, runTurn, systemPrompt } from '../core/ask/gemini'
 import { runLookup, toolDeclarations, type AskData, type Suggestion } from '../core/ask/lookups'
 import { formatRupees } from '../core/money'
-import { getSession, resetSession, setSession, testStreamer, updateMessage, useAskSession, type AskMessage } from '../data/askSession'
+import { endRun, getSession, resetSession, setSession, startRun, stopRun, testStreamer, updateMessage, useAskSession, type AskMessage } from '../data/askSession'
 import { FALLBACK_MODEL } from '../data/localStore'
 import { useStore } from '../data/storeContext'
 import { todayIST } from '../data/summary'
@@ -117,20 +117,19 @@ export default function Ask() {
   const { config, data, gemini, setGemini, saveTxns, saveRule, setDisplayName } = useStore()
   const session = useAskSession()
   const [draft, setDraft] = useState('')
-  const [busy, setBusy] = useState(false)
-  const abort = useRef<AbortController | null>(null)
   const end = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: 'end' })
   }, [session.messages])
-  useEffect(() => () => abort.current?.abort(), [])
+  // Leaving the tab does not stop the answer: it is kept with the conversation, not the screen.
+  const busy = session.running
 
   if (!config) return <NotConnected />
 
   const ask = async (question: string) => {
     const q = question.trim()
-    if (!q || busy || !data) return
+    if (!q || getSession().running || !data) return
     const today = todayIST()
     const answerId = id()
     const before = getSession()
@@ -141,9 +140,8 @@ export default function Ask() {
       messages: [...s.messages, { id: id(), role: 'user', text: q, seen: [], links: [], suggestions: [], done: true }, { id: answerId, role: 'answer', text: '', seen: [], links: [], suggestions: [], done: false }],
     }))
     setDraft('')
-    setBusy(true)
-    const ctrl = new AbortController()
-    abort.current = ctrl
+    const signal = startRun()
+    if (!signal) return
     const askData: AskData = {
       transactions: data.transactions, holdings: data.holdings, goals: data.goals, names: data.names, netWorth: data.netWorth, fundBuys: data.fundBuys ?? [],
       lastInboxRun: data.lastInboxRun, pulledAt: data.pulledAt,
@@ -157,7 +155,7 @@ export default function Ask() {
         stream: testStreamer() ?? httpStreamer(gemini.key),
         model: gemini.model,
         fallbackModel: FALLBACK_MODEL,
-        signal: ctrl.signal,
+        signal,
         onText: (text) => updateMessage(answerId, (m) => ({ ...m, text, working: undefined })),
         onLookup: (name) => updateMessage(answerId, (m) => ({ ...m, working: name })),
         runTool: (name, args) => {
@@ -177,8 +175,7 @@ export default function Ask() {
       const msg = e instanceof GeminiError ? e.message : 'Something went wrong talking to Gemini.'
       updateMessage(answerId, (m) => ({ ...m, done: true, working: undefined, error: msg }))
     } finally {
-      setBusy(false)
-      abort.current = null
+      endRun()
     }
   }
 
@@ -280,7 +277,7 @@ export default function Ask() {
             onKeyDown={onKey}
           />
           {busy ? (
-            <button type="button" className="btn" onClick={() => abort.current?.abort()}>Stop</button>
+            <button type="button" className="btn" onClick={stopRun}>Stop</button>
           ) : (
             <button type="submit" className="btn primary" disabled={!draft.trim()}>Send</button>
           )}

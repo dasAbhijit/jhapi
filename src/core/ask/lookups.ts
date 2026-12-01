@@ -287,6 +287,11 @@ export function runLookup(name: string, args: Record<string, unknown>, data: Ask
         result: {
           period: view, history_starts: c.since, portfolio_now_rupees: c.nowPaise === null ? null : rs(c.nowPaise), change_rupees: c.totalPaise === null ? null : rs(c.totalPaise),
           market_rupees: rs(c.marketPaise), put_in_rupees: rs(c.putInPaise), rows, biggest_movers: c.movers.map((m) => ({ holding: m.holding.name, change_rupees: rs(m.changePaise), pct: m.pct })),
+          note: c.waitingForValues
+            ? "No usable history yet: the sheet has not started saving each holding's value every morning, so holdings added by hand cannot be told from market moves. Say that changes are not available yet; do not report gains."
+            : c.totalPaise === null
+              ? 'No history for this period yet.'
+              : 'change = market + put_in + added_by_owner. Holdings the owner added or removed by hand are not gains.',
         },
         seen: { name, about: view === 'week' ? 'last 7 days' : view === 'month' ? 'last 4 weeks' : 'last 12 months', rows: rows.length },
       }
