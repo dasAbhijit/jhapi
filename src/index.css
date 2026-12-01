@@ -204,7 +204,19 @@ details summary { cursor: pointer; min-height: 32px; font-size: 14px; color: var
 .range-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .nw-change { margin: 0; font-size: 14px; font-weight: 600; color: var(--pos); }
 .nw-change.neg { color: var(--neg); }
-.nw-svg { width: 100%; height: 64px; color: var(--accent); }
+.nw-box { width: 100%; }
+.nw-svg { display: block; width: 100%; height: auto; color: var(--accent); touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.nw-svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
+.nw-readout { min-height: 62px; display: flex; flex-direction: column; gap: 2px; }
+.nw-readout p { margin: 0; }
+.nw-day { font-size: 15px; }
+.nw-hint { font-weight: 400; color: var(--muted); }
+.nw-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
+.nw-axis { font-size: 11px; fill: var(--muted); }
+.nw-dot { fill: currentColor; opacity: 0.45; }
+.nw-end { fill: currentColor; }
+.nw-cursor line { stroke: var(--muted); stroke-width: 1; }
+.nw-cursor circle { fill: var(--surface); stroke: currentColor; stroke-width: 2.5; }
 .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .stat-row div { display: flex; flex-direction: column; gap: 2px; }
 .stat-row strong { font-size: 18px; }
