@@ -42,6 +42,7 @@ var JhapiCore = (() => {
     REVIEW_TAB: () => REVIEW_TAB,
     RULES_HEADERS: () => RULES_HEADERS,
     RULES_TAB: () => RULES_TAB,
+    SCRIPT_VERSION: () => SCRIPT_VERSION,
     SENDERS: () => SENDERS,
     STATEMENT_HEADERS: () => STATEMENT_HEADERS,
     STATEMENT_TAB: () => STATEMENT_TAB,
@@ -1903,6 +1904,9 @@ var JhapiCore = (() => {
       values: Object.fromEntries(s.byClass.filter((g) => g.cls !== "liabilities").flatMap((g) => g.items.map((x) => [x.holding.id, x.valuation.valuePaise])))
     };
   }
+
+  // src/core/version.ts
+  var SCRIPT_VERSION = 1;
   return __toCommonJS(entry_exports);
 })();
 
@@ -2289,6 +2293,7 @@ function pull_() {
     goals: loadGoals_(t.problems).items.map(function (x) { return x.rec; }),
     fundBuys: recentFundBuys_(),
     priceRuns: priceRuns_(),
+    scriptVersion: J.SCRIPT_VERSION,
     triggers: triggerNames_(),
     problems: t.problems,
   };

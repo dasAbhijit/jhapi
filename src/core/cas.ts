@@ -98,6 +98,8 @@ function cleanName(s: string): string {
   return s
     .replace(/^[A-Z0-9]{2,12}\s*-\s*(?=[A-Za-z])/, '') // the registrar's scheme code, e.g. "P8042-"
     .replace(/\((?:Non-Demat|Demat)\)/gi, '')
+    .replace(/\(\s*Advisor\s*:[^)]*\)/gi, '')
+    .replace(/Registrar\s*:\s*\S+/gi, '')
     .replace(/\(?\s*(?:formerly|erstwhile)[^)]*\)?/gi, '')
     .replace(/\s+/g, ' ')
     .replace(/[\s\-–:]+$/, '')
@@ -112,7 +114,15 @@ function findAsOf(text: string): ISODate | '' {
   return ''
 }
 
-const META = /Folio No|PAN\s*:|KYC|Nominee|Closing Unit|Opening Unit|Registrar|Advisor|Page \d|^\d{1,2}-[A-Za-z]{3}-\d{4}/i
+/** Lines that are folio details, not part of a scheme's name. Only their start is checked: a name line may end with "(Advisor: …)". */
+const META = /^(?:Folio No|PAN\s*:|KYC|Nominee|Closing Unit|Opening Unit|Registrar|Page \d|\d{1,2}-[A-Za-z]{3}-\d{4}|Consolidated Account|.*Mutual Fund$)/i
+
+/** A name the PDF cut short: too short, a closing bracket without its opening one, or starting mid-sentence. */
+function cutShort(name: string): boolean {
+  const opens = (name.match(/\(/g) ?? []).length
+  const closes = (name.match(/\)/g) ?? []).length
+  return name.length < 8 || closes > opens || /^[a-z)]/.test(name)
+}
 
 /**
  * The last SIP instalment in a folio's transactions, e.g.
@@ -149,8 +159,11 @@ function readDetailed(lines: string[], asOf: ISODate | ''): { funds: CasFund[]; 
     const prior = before.split('\n')
 
     // The scheme's name is on the ISIN line, or on the line above when the PDF wrapped it.
-    let name = cleanName(prior[prior.length - 1].replace(/\s*-?\s*$/, ''))
-    if (name.length < 8 && prior.length > 1 && !META.test(prior[prior.length - 2])) name = cleanName(`${prior[prior.length - 2]} ${name}`)
+    let raw = prior[prior.length - 1]
+    for (let back = 2; back <= 3 && cutShort(cleanName(raw)) && prior.length >= back && !META.test(prior[prior.length - back].trim()); back++) {
+      raw = `${prior[prior.length - back]} ${raw}`
+    }
+    const name = cleanName(raw)
 
     const folioAt = before.lastIndexOf('Folio No')
     const folio = folioAt >= 0 ? /Folio No\.?\s*:?\s*([0-9A-Z]+(?:\s*\/\s*[0-9A-Z]+)?)/.exec(before.slice(folioAt))?.[1].replace(/\s+/g, '') : undefined

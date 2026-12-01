@@ -92,6 +92,27 @@ describe('CAS: detailed statement', () => {
   })
 })
 
+describe('CAS: names the PDF split across lines', () => {
+  const block = (nameLines: string[]) => [
+    'Example Mutual Fund',
+    'Folio No: 1234 / 56 PAN: ABCDE1234F KYC: OK',
+    ...nameLines,
+    'Closing Unit Balance: 537.273 NAV on 25-Nov-2026: INR 236.3400 Total Cost Value: 1,00,000.00 Market Value on 25-Nov-2026: INR 1,26,979.10',
+  ]
+  it('takes the name from the line above when the ISIN starts its own line, even with the advisor on it', () => {
+    const s = parseCas(block(['X8042-Example Large Cap Fund (erstwhile Example Bluechip Fund) - Direct Plan - Growth (Advisor: DIRECT)', 'ISIN: INF000Z09852 Registrar : CAMS']))
+    expect(s.funds[0].name).toBe('Example Large Cap Fund - Direct Plan - Growth')
+  })
+  it('joins a name split in the middle of a bracket, over up to three lines', () => {
+    const s = parseCas(block(['X8042-Example Large Cap Fund (erstwhile Example', 'Bluechip Fund) - Direct Plan - Growth', 'ISIN: INF000Z09852(Advisor: DIRECT) Registrar : CAMS']))
+    expect(s.funds[0].name).toBe('Example Large Cap Fund - Direct Plan - Growth')
+  })
+  it('never takes the fund house heading or folio line as the name', () => {
+    const s = parseCas(block(['ISIN: INF000Z09852 Registrar : CAMS']))
+    expect(s.funds[0].name).toBe('INF000Z09852')
+  })
+})
+
 describe('CAS: row statement (NSDL/CDSL)', () => {
   const s = parseCas(ROWS.split('\n'))
 

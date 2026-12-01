@@ -29,6 +29,7 @@ export interface Snapshot {
   /** Purchases from fund emails (last 90 days). Older snapshots have none. */
   fundBuys?: FundBuy[]
   priceRuns?: PriceRun[]
+  scriptVersion?: number
   triggers?: string[] | null
   problems: string[]
 }

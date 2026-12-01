@@ -115,7 +115,13 @@ export default function Changes() {
       <header className="hero">
         <span className="hero-label">Portfolio (holdings, without loans)</span>
         <span className="hero-value">{c.nowPaise === null ? '—' : formatRupees(c.nowPaise)}</span>
-        <span className="hero-sub">{hasAny ? `${signed(c.totalPaise!)} ${view === 'week' ? 'in the last 7 days' : view === 'month' ? 'in these weeks' : 'in these months'}` : 'No history for this period yet'}</span>
+        <span className="hero-sub">
+          {hasAny
+            ? `${signed(c.totalPaise!)} ${view === 'week' ? 'in the last 7 days' : view === 'month' ? 'in these weeks' : 'in these months'}`
+            : c.waitingForValues
+              ? "Changes start once the sheet saves each holding's value every morning (the updated script does). Until then, holdings you add would look like market gains, so nothing is shown."
+              : 'No history for this period yet'}
+        </span>
         {hasAny && (
           <div className="hero-split">
             <span>

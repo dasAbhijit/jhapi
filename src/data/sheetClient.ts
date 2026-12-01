@@ -32,6 +32,8 @@ export interface PullResult {
   fundBuys?: FundBuy[]
   /** The last morning price runs, newest first. */
   priceRuns?: PriceRun[]
+  /** The sheet's script version (missing from scripts older than version 1). */
+  scriptVersion?: number
   /** The script's timed jobs by function name (null if it could not tell). */
   triggers?: string[] | null
   problems: string[]

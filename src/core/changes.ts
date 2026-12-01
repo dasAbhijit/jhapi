@@ -121,15 +121,23 @@ export interface ChangesView {
   putInPaise: number
   byHandPaise: number
   movers: Mover[]
-  /** The first snapshot's date: history starts here. */
+  /** The first usable snapshot's date: history starts here. */
   since: ISODate | null
+  /** Snapshots exist but none has each holding's value yet (the sheet's script needs updating, or its first run is due). */
+  waitingForValues: boolean
 }
 
 const CONTRIBUTES = new Set(['epf', 'ppf', 'ssy', 'rd'])
 
-/** Money put into one holding (or all) between two market days, exclusive of `from`, inclusive of `to`. */
-function putIn(from: ISODate, to: ISODate, buys: FundBuy[], holdings: Holding[], only?: string): number {
+/**
+ * Money put into one holding (or all) between two snapshots: what the later one has that the earlier one
+ * did not. A snapshot dated D includes units that landed up to market day D − 1, and contributions dated up
+ * to D.
+ */
+function putIn(fromSnap: ISODate, toSnap: ISODate, buys: FundBuy[], holdings: Holding[], only?: string): number {
   let sum = 0
+  const from = addDays(fromSnap, -1)
+  const to = addDays(toSnap, -1)
   for (const b of buys) {
     if (b.status !== 'added' || (only && b.holdingId !== only)) continue
     const d = landedOn(b.updatedAt)
@@ -145,31 +153,32 @@ function putIn(from: ISODate, to: ISODate, buys: FundBuy[], holdings: Holding[],
   // Monthly contributions land on the 1st (the EPF/PPF calculators add them then).
   for (const h of holdings) {
     if (h.deleted || !h.monthlyPaise || !CONTRIBUTES.has(h.type) || (only && h.id !== only)) continue
-    for (let d = addDays(from, 1); d <= to; d = addDays(d, 1)) if (d.endsWith('-01') && (!h.startDate || d > h.startDate)) sum += h.monthlyPaise
+    for (let d = addDays(fromSnap, 1); d <= toSnap; d = addDays(d, 1)) if (d.endsWith('-01') && (!h.startDate || d > h.startDate)) sum += h.monthlyPaise
   }
   return sum
 }
 
-function between(a: Snapshot | null, b: Snapshot | null, from: ISODate, to: ISODate, buys: FundBuy[], holdings: Holding[]) {
-  if (!a || !b) return { total: null, market: 0, put: 0, hand: 0 }
+function between(a: Snapshot | null, b: Snapshot | null, buys: FundBuy[], holdings: Holding[]) {
+  if (!a || !b || !a.values || !b.values) return { total: null, market: 0, put: 0, hand: 0 }
   const total = b.holdingsPaise - a.holdingsPaise
   let hand = 0
-  if (a.values && b.values) {
-    for (const [id, v] of Object.entries(b.values)) if (!(id in a.values)) hand += v
-    for (const [id, v] of Object.entries(a.values)) if (!(id in b.values)) hand -= v
-  }
-  const put = a.date === b.date ? 0 : putIn(from, to, buys, holdings)
+  for (const [id, v] of Object.entries(b.values)) if (!(id in a.values)) hand += v
+  for (const [id, v] of Object.entries(a.values)) if (!(id in b.values)) hand -= v
+  const put = a.date === b.date ? 0 : putIn(a.date, b.date, buys, holdings)
   return { total, market: total - put - hand, put, hand }
 }
 
-export function changes(view: View, today: ISODate, snaps: Snapshot[], buys: FundBuy[], holdings: Holding[]): ChangesView {
+export function changes(view: View, today: ISODate, allSnaps: Snapshot[], buys: FundBuy[], holdings: Holding[]): ChangesView {
   const ps = periods(view, today)
+  // Only snapshots with each holding's value: without them, a holding added by hand (or by a CAS import)
+  // cannot be told from a market move, so older snapshots are not used.
+  const snaps = allSnaps.filter((s) => s.values && Object.keys(s.values).length > 0)
   const rows: Change[] = ps.map((p) => {
     const start = addDays(p.first, -1)
     const a = closeOf(snaps, start)
     const b = closeOf(snaps, p.last)
     // Before the first snapshot there is nothing to compare (between gives null).
-    const r = between(a, b, start, p.last, buys, holdings)
+    const r = between(a, b, buys, holdings)
     return { period: p, totalPaise: r.total, marketPaise: r.market, putInPaise: r.put, byHandPaise: r.hand }
   })
   const known = rows.filter((r) => r.totalPaise !== null)
@@ -184,7 +193,7 @@ export function changes(view: View, today: ISODate, snaps: Snapshot[], buys: Fun
       const v0 = startSnap.values[h.id]
       const v1 = endSnap.values[h.id]
       if (v0 === undefined || v1 === undefined) continue
-      const c = v1 - v0 - putIn(addDays(first.first, -1), ps[ps.length - 1].last, buys, holdings, h.id)
+      const c = v1 - v0 - putIn(startSnap.date, endSnap.date, buys, holdings, h.id)
       if (c !== 0) movers.push({ holding: h, changePaise: c, pct: v0 > 0 ? Math.round((c / v0) * 1000) / 10 : null })
     }
     movers.sort((x, y) => Math.abs(y.changePaise) - Math.abs(x.changePaise))
@@ -201,6 +210,7 @@ export function changes(view: View, today: ISODate, snaps: Snapshot[], buys: Fun
     byHandPaise: sum((r) => r.byHandPaise),
     movers: movers.slice(0, 3),
     since: sorted[0]?.date ?? null,
+    waitingForValues: allSnaps.length > 0 && snaps.length === 0,
   }
 }
 

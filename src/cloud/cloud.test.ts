@@ -451,6 +451,7 @@ describe('price runs and daily values', () => {
     const r = env.call({ token, action: 'refreshPrices' })
     expect(r.priceRuns).toEqual([expect.objectContaining({ updated: 1, wanted: 2, priced: 1 })])
     expect(r.triggers).toEqual(['readInbox', 'refreshPrices'])
+    expect(r.scriptVersion).toBe(1)
     expect(r.netWorth[0].values).toEqual({ f: 876500, x: 0 })
     expect(env.tab('Net worth')[1][9]).toBe('f:8765; x:0')
     // Runs are kept newest first, at most 14.

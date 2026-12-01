@@ -33,6 +33,7 @@ function toSnapshot(r: PullResult): Snapshot {
     goals: r.goals ?? [],
     fundBuys: r.fundBuys ?? [],
     priceRuns: r.priceRuns ?? [],
+    scriptVersion: r.scriptVersion ?? 0,
     triggers: r.triggers ?? null,
     problems: r.problems,
   }

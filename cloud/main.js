@@ -381,6 +381,7 @@ function pull_() {
     goals: loadGoals_(t.problems).items.map(function (x) { return x.rec; }),
     fundBuys: recentFundBuys_(),
     priceRuns: priceRuns_(),
+    scriptVersion: J.SCRIPT_VERSION,
     triggers: triggerNames_(),
     problems: t.problems,
   };

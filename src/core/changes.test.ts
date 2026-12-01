@@ -107,6 +107,40 @@ describe('changes', () => {
   })
 })
 
+describe('the owner\'s first week (regressions)', () => {
+  const noValues = (date: string, total: number): Snapshot => ({ ...snap(date, {}), holdingsPaise: total, netPaise: total, values: undefined })
+
+  it('holdings added before snapshots kept each holding\'s value are not counted as market gains', () => {
+    // A CAS import on the 26th and EPF/NPS/PPF added on the 27th, with the old script (no per-holding values).
+    const old = [noValues('2026-11-26', 0), noValues('2026-11-27', 33_05_645_00), noValues('2026-11-28', 68_25_589_00), noValues('2026-12-01', 68_25_589_00)]
+    const c = changes('week', '2026-12-02', old, [], [])
+    expect(c.totalPaise).toBeNull()
+    expect(c.marketPaise).toBe(0)
+    expect(c.rows.every((r) => r.totalPaise === null)).toBe(true)
+    expect(c.waitingForValues).toBe(true)
+
+    // Once the new script saves values, history starts there.
+    const later = [...old, snap('2026-12-02', { f: 33_05_645_00, e: 35_19_944_00 }), snap('2026-12-03', { f: 33_10_000_00, e: 35_19_944_00 })]
+    const d = changes('week', '2026-12-04', later, [], [])
+    expect(d.since).toBe('2026-12-02')
+    expect(d.totalPaise).toBe(4_355_00)
+    expect(d.marketPaise).toBe(4_355_00)
+    expect(d.waitingForValues).toBe(false)
+  })
+
+  it('a purchase that landed after the latest snapshot is not counted until a snapshot shows it', () => {
+    const s = [snap('2026-11-30', { f: 100_000_00 }), snap('2026-12-01', { f: 100_100_00 })]
+    // Units added at 2 PM on 1 Dec: the 2 Dec snapshot will have them; it is past midnight and it does not exist yet.
+    const late = [buy({ amountPaise: 44_840_00, updatedAt: '2026-12-01T08:30:00.000Z' })]
+    const c = changes('week', '2026-12-02', s, late, [h({ id: 'f' })])
+    const tue = c.rows.find((r) => r.period.first === '2026-12-01')!
+    expect(tue).toMatchObject({ totalPaise: 0, marketPaise: 0, putInPaise: 0 })
+    // The next morning's snapshot has the units: the money shows as put in, not as a market gain.
+    const next = changes('week', '2026-12-03', [...s, snap('2026-12-02', { f: 144_940_00 })], late, [h({ id: 'f' })])
+    expect(next.rows.find((r) => r.period.first === '2026-12-01')).toMatchObject({ totalPaise: 44_840_00, putInPaise: 44_840_00, marketPaise: 0 })
+  })
+})
+
 describe('price health', () => {
   const run = (at: string, p: Partial<PriceRun> = {}): PriceRun => ({ at, updated: 3, wanted: 3, priced: 3, notes: '', ...p })
   const fund = h({ id: 'f', code: '100001', units: '1', pricePaise: 100, priceDate: '2026-11-28' })

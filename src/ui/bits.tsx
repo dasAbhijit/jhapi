@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { SCRIPT_VERSION } from '../core/version'
 import { shownName, type AliasMap } from '../core/aliases'
 import { accountLabel, type Txn } from '../core/records'
 import { formatINR, formatRupees } from '../core/money'
@@ -66,6 +67,15 @@ export function SyncLine() {
         <div className="banner warn" role="status">
           <span>{notice}</span>
           <button type="button" className="link-btn" onClick={clearNotice}>OK</button>
+        </div>
+      )}
+      {data && (data.scriptVersion ?? 0) < SCRIPT_VERSION && (
+        <div className="banner warn stacked" role="status">
+          <strong>Your sheet's script needs updating</strong>
+          <span>
+            Some features (daily price status, portfolio changes, purchases from emails) need the newer script. In the sheet: Extensions › Apps Script, replace the code with the new{' '}
+            <a href="https://github.com/dasAbhijit/jhapi/blob/main/cloud/Code.gs" target="_blank" rel="noreferrer">Code.gs</a>, save, run <strong>setup</strong>, then Deploy › Manage deployments › edit › New version.
+          </span>
         </div>
       )}
       <p className="sync-line" aria-live="polite">
