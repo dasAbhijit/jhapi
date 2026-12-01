@@ -4,6 +4,8 @@ import { formatRupees, formatShort } from '../core/money'
 import { useStore } from '../data/storeContext'
 import { todayIST } from '../data/summary'
 import { NotConnected, SyncLine } from '../ui/bits'
+import { healthOf, viewOf } from '../data/changesView'
+import { PriceStatus } from './Changes'
 
 const BADGE = { calc: 'CALC', price: 'PRICE', manual: 'MANUAL', loan: 'EMI' } as const
 
@@ -13,6 +15,8 @@ export default function Portfolio() {
   const today = todayIST()
   const s = summarise(data?.holdings ?? [], today)
   const waiting = (data?.fundBuys ?? []).filter((b) => b.status === 'not matched').length
+  const week = viewOf(data, 'week')
+  const yesterday = week.rows[week.rows.length - 1]
 
   return (
     <div className="page">
@@ -37,6 +41,19 @@ export default function Portfolio() {
           Assets {formatShort(s.assetsPaise)} · Owed {formatShort(-s.liabilitiesPaise)}
         </span>
       </header>
+      {s.byClass.some((g) => g.items.some((x) => x.holding.code)) && <PriceStatus health={healthOf(data)} />}
+      {week.totalPaise !== null && (
+        <Link to="/portfolio/changes" className="card change-card">
+          <span className="kv">
+            <span>Last 7 days</span>
+            <strong className={week.totalPaise < 0 ? 'amt neg' : 'amt pos-text'}>{week.totalPaise > 0 ? '+' : ''}{formatRupees(week.totalPaise)}</strong>
+          </span>
+          <span className="row-sub">
+            Market {week.marketPaise >= 0 ? '+' : ''}{formatRupees(week.marketPaise)} · put in {formatRupees(week.putInPaise)}
+            {yesterday.totalPaise !== null ? ` · ${yesterday.period.label}: ${yesterday.totalPaise >= 0 ? '+' : ''}${formatRupees(yesterday.totalPaise)}` : ''} · See changes ›
+          </span>
+        </Link>
+      )}
       {s.byClass.length === 0 ? (
         <section className="card stack">
           <p className="muted">

@@ -247,12 +247,30 @@ export function rowToHolding(row: (Cell | Date)[], headers: string[]): { holding
 // ---------- Net worth tab (one row per day, written by the script) ----------
 
 export const NETWORTH_TAB = 'Net worth'
-export const NETWORTH_HEADERS = ['Date', 'Net worth', 'Holdings', 'Bank balances', 'Loans', 'Retirement', 'Market', 'Deposits', 'Gold & other'] as const
-TEXT_COLUMNS[NETWORTH_TAB] = ['Date']
+// 'Values' (each holding's value, "id:rupees; …") came later, so it is last.
+export const NETWORTH_HEADERS = ['Date', 'Net worth', 'Holdings', 'Bank balances', 'Loans', 'Retirement', 'Market', 'Deposits', 'Gold & other', 'Values'] as const
+TEXT_COLUMNS[NETWORTH_TAB] = ['Date', 'Values']
+
+function writeValues(v: Record<string, number> | undefined): string {
+  return v ? Object.entries(v).map(([id, p]) => `${id}:${p / 100}`).join('; ') : ''
+}
+
+function readValues(c: Cell | Date | undefined): Record<string, number> | undefined {
+  const s = typeof c === 'string' ? c.trim() : ''
+  if (!s) return undefined
+  const out: Record<string, number> = {}
+  for (const part of s.split(';')) {
+    const i = part.lastIndexOf(':')
+    const id = part.slice(0, i).trim()
+    const n = Number(part.slice(i + 1))
+    if (id && Number.isFinite(n)) out[id] = Math.round(n * 100)
+  }
+  return out
+}
 
 export function snapshotToRow(s: NetWorthSnapshot): Cell[] {
   return [s.date, rupees(s.netPaise), rupees(s.holdingsPaise), rupees(s.bankPaise), rupees(s.liabilitiesPaise),
-    rupees(s.byClass.retirement), rupees(s.byClass.market), rupees(s.byClass.deposits), rupees(s.byClass.gold_other)]
+    rupees(s.byClass.retirement), rupees(s.byClass.market), rupees(s.byClass.deposits), rupees(s.byClass.gold_other), writeValues(s.values)]
 }
 
 export function rowToSnapshot(row: (Cell | Date)[], headers: string[]): NetWorthSnapshot | null {
@@ -262,6 +280,7 @@ export function rowToSnapshot(row: (Cell | Date)[], headers: string[]): NetWorth
   return {
     date, netPaise: get('Net worth'), holdingsPaise: get('Holdings'), bankPaise: get('Bank balances'), liabilitiesPaise: get('Loans'),
     byClass: { retirement: get('Retirement'), market: get('Market'), deposits: get('Deposits'), gold_other: get('Gold & other') },
+    values: headers.includes('Values') ? readValues(row[headers.indexOf('Values')]) : undefined,
   }
 }
 

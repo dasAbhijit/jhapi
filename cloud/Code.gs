@@ -1551,8 +1551,23 @@ var JhapiCore = (() => {
     };
   }
   var NETWORTH_TAB = "Net worth";
-  var NETWORTH_HEADERS = ["Date", "Net worth", "Holdings", "Bank balances", "Loans", "Retirement", "Market", "Deposits", "Gold & other"];
-  TEXT_COLUMNS[NETWORTH_TAB] = ["Date"];
+  var NETWORTH_HEADERS = ["Date", "Net worth", "Holdings", "Bank balances", "Loans", "Retirement", "Market", "Deposits", "Gold & other", "Values"];
+  TEXT_COLUMNS[NETWORTH_TAB] = ["Date", "Values"];
+  function writeValues(v) {
+    return v ? Object.entries(v).map(([id, p]) => `${id}:${p / 100}`).join("; ") : "";
+  }
+  function readValues(c) {
+    const s = typeof c === "string" ? c.trim() : "";
+    if (!s) return void 0;
+    const out = {};
+    for (const part of s.split(";")) {
+      const i = part.lastIndexOf(":");
+      const id = part.slice(0, i).trim();
+      const n = Number(part.slice(i + 1));
+      if (id && Number.isFinite(n)) out[id] = Math.round(n * 100);
+    }
+    return out;
+  }
   function snapshotToRow(s) {
     return [
       s.date,
@@ -1563,7 +1578,8 @@ var JhapiCore = (() => {
       rupees(s.byClass.retirement),
       rupees(s.byClass.market),
       rupees(s.byClass.deposits),
-      rupees(s.byClass.gold_other)
+      rupees(s.byClass.gold_other),
+      writeValues(s.values)
     ];
   }
   function rowToSnapshot(row, headers) {
@@ -1579,7 +1595,8 @@ var JhapiCore = (() => {
       holdingsPaise: get("Holdings"),
       bankPaise: get("Bank balances"),
       liabilitiesPaise: get("Loans"),
-      byClass: { retirement: get("Retirement"), market: get("Market"), deposits: get("Deposits"), gold_other: get("Gold & other") }
+      byClass: { retirement: get("Retirement"), market: get("Market"), deposits: get("Deposits"), gold_other: get("Gold & other") },
+      values: headers.includes("Values") ? readValues(row[headers.indexOf("Values")]) : void 0
     };
   }
   var GOALS_TAB = "Goals";
@@ -1882,7 +1899,8 @@ var JhapiCore = (() => {
       holdingsPaise: s.assetsPaise,
       bankPaise: bank,
       liabilitiesPaise: s.liabilitiesPaise,
-      byClass: { retirement: cls("retirement"), market: cls("market"), deposits: cls("deposits"), gold_other: cls("gold_other") }
+      byClass: { retirement: cls("retirement"), market: cls("market"), deposits: cls("deposits"), gold_other: cls("gold_other") },
+      values: Object.fromEntries(s.byClass.filter((g) => g.cls !== "liabilities").flatMap((g) => g.items.map((x) => [x.holding.id, x.valuation.valuePaise])))
     };
   }
   return __toCommonJS(entry_exports);
@@ -1911,6 +1929,8 @@ var TOKEN_PROP = 'JHAPI_TOKEN';
 var VERSION_PROP = 'JHAPI_VERSION';
 var LAST_RUN_PROP = 'JHAPI_LAST_RUN';
 var BACKFILL_DAYS_PROP = 'JHAPI_BACKFILL_DAYS';
+var PRICE_RUNS_PROP = 'JHAPI_PRICE_RUNS';
+var MAX_PRICE_RUNS = 14;
 var DEFAULT_BACKFILL_DAYS = 60;
 var MAX_EMAILS_PER_RUN = 200;
 var MAX_THREADS = 500;
@@ -2268,6 +2288,8 @@ function pull_() {
     netWorth: loadSnapshots_(),
     goals: loadGoals_(t.problems).items.map(function (x) { return x.rec; }),
     fundBuys: recentFundBuys_(),
+    priceRuns: priceRuns_(),
+    triggers: triggerNames_(),
     problems: t.problems,
   };
 }
@@ -2640,17 +2662,21 @@ function applyFundBuys_() {
   return added;
 }
 
-/** The latest purchases, for the app (read-only): the last 90 days, newest first. */
+/**
+ * Purchases for the app (read-only), newest first: everything from the last 90 days, and the added ones
+ * from the last 400 days (the year view splits out money put in).
+ */
 function recentFundBuys_() {
   var tab = readTab_(J.FUND_BUYS_TAB);
-  var cutoff = new Date(nowMs_() - 90 * 86400000).toISOString().slice(0, 10);
+  var recent = new Date(nowMs_() - 90 * 86400000).toISOString().slice(0, 10);
+  var year = new Date(nowMs_() - 400 * 86400000).toISOString().slice(0, 10);
   var out = [];
   tab.rows.forEach(function (r) {
     var b = J.rowToFundBuy(r, tab.headers);
-    if (b && b.date >= cutoff) out.push(b);
+    if (b && (b.date >= recent || (b.status === 'added' && b.date >= year))) out.push(b);
   });
   out.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
-  return out.slice(0, 200);
+  return out.slice(0, 1000);
 }
 
 /**
@@ -2743,7 +2769,11 @@ function refreshPricesLocked_() {
 
   var snap = J.netWorthSnapshot(holdings, loadTxns_().items.map(function (x) { return x.txn; }), todayIST_());
   saveSnapshot_(snap);
-  if (updates.length > 0) bumpVersion_();
+  // Remember the run, so the app can show whether prices are updating and which ones are missing.
+  var wanted = holdings.filter(function (h) { return J.priceKey(h); });
+  var priced = wanted.filter(function (h) { var k = J.priceKey(h); return (k.source === 'amfi' ? amfi : google).has(k.key); });
+  notePriceRun_({ at: stamp, updated: updates.length, wanted: wanted.length, priced: priced.length, notes: notes.join('; ').slice(0, 300) });
+  bumpVersion_();
   log_('Prices: ' + updates.length + ' holding(s) updated' + (notes.length ? ' (' + notes.join('; ') + ')' : '') + '. Net worth saved for ' + snap.date + '.');
   return { ok: true, updated: updates.length, notes: notes };
 }
@@ -2779,6 +2809,32 @@ function googlePrices_(holdings, notes) {
 }
 
 /** One row per day: replace today's row if it exists, else add it. */
+function notePriceRun_(run) {
+  var props = PropertiesService.getScriptProperties();
+  var runs = priceRuns_();
+  runs.unshift(run);
+  props.setProperty(PRICE_RUNS_PROP, JSON.stringify(runs.slice(0, MAX_PRICE_RUNS)));
+}
+
+/** The last price runs, newest first: {at, updated, wanted, priced, notes}. */
+function priceRuns_() {
+  try {
+    var runs = JSON.parse(PropertiesService.getScriptProperties().getProperty(PRICE_RUNS_PROP) || '[]');
+    return Array.isArray(runs) ? runs : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+/** Which of Jhapi's timed jobs exist, so the app can say when the morning one is missing. */
+function triggerNames_() {
+  try {
+    return ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
+  } catch (e) {
+    return null;
+  }
+}
+
 function saveSnapshot_(snap) {
   var tab = readTab_(J.NETWORTH_TAB);
   var row = J.snapshotToRow(snap);

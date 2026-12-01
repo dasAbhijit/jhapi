@@ -16,6 +16,8 @@ export interface Snapshot {
   /** Loans and dues, as a negative number. */
   liabilitiesPaise: number
   byClass: Record<Exclude<HoldingClass, 'liabilities'>, number>
+  /** Each asset holding's value that day, by holding ID (for daily changes and biggest moves). Older rows have none. */
+  values?: Record<string, number>
 }
 
 /** Latest reported balance of each bank account (cards and wallets are left out). */
@@ -42,6 +44,7 @@ export function netWorthSnapshot(holdings: Holding[], txns: Txn[], date: ISODate
     bankPaise: bank,
     liabilitiesPaise: s.liabilitiesPaise,
     byClass: { retirement: cls('retirement'), market: cls('market'), deposits: cls('deposits'), gold_other: cls('gold_other') },
+    values: Object.fromEntries(s.byClass.filter((g) => g.cls !== 'liabilities').flatMap((g) => g.items.map((x) => [x.holding.id, x.valuation.valuePaise]))),
   }
 }
 

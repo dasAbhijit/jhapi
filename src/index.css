@@ -229,3 +229,31 @@ details summary { cursor: pointer; min-height: 32px; font-size: 14px; color: var
 .lock-box h1 { margin: 0; font-size: 24px; }
 .lock-box p { margin: 0; }
 .lock-box summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+
+/* Changes and Prices */
+.status-line { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); text-decoration: none; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.dot.ok { background: var(--pos); }
+.dot.warn { background: #b54708; }
+.hero-split { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.15); }
+.hero-split span { display: flex; flex-direction: column; gap: 2px; }
+.hero-split small { font-size: 12px; color: var(--header-muted); }
+.hero-split strong { font-size: 15px; }
+.up-text { color: #7ce0b0; }
+.down-text { color: #ffb4ab; }
+.bars { display: block; width: 100%; height: auto; }
+.bars-zero { stroke: var(--line); stroke-width: 1; }
+.bars-label, .bars-note { font-size: 10px; fill: var(--muted); }
+.bar.up { fill: var(--pos); background: var(--pos); }
+.bar.down { fill: var(--neg); background: var(--neg); }
+.bar.put { fill: #b79cf0; background: #b79cf0; }
+.bar.hand { fill: #9aa4b8; background: #9aa4b8; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+.legend span { display: flex; align-items: center; gap: 5px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.banner.block { flex-direction: column; align-items: flex-start; gap: 4px; }
+.row-end { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.badge.ok { background: var(--pos-soft); color: var(--pos); }
+.badge.warn { background: var(--warn-soft); color: var(--warn-ink); }
+.warn-text { color: #b54708; }
+.change-card { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: var(--text); }

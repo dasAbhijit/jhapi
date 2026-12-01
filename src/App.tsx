@@ -1,5 +1,7 @@
 import { NavLink, Route, Routes } from 'react-router-dom'
 import CasImport from './pages/CasImport.tsx'
+import Changes from './pages/Changes.tsx'
+import Prices from './pages/Prices.tsx'
 import FundGoals from './pages/FundGoals.tsx'
 import GoalEdit from './pages/GoalEdit.tsx'
 import Goals from './pages/Goals.tsx'
@@ -30,6 +32,8 @@ export default function App() {
           <Route path="/portfolio" element={<Portfolio />} />
           <Route path="/portfolio/new" element={<HoldingEdit key="new" />} />
           <Route path="/portfolio/import" element={<CasImport />} />
+          <Route path="/portfolio/changes" element={<Changes />} />
+          <Route path="/prices" element={<Prices />} />
           <Route path="/portfolio/:id" element={<HoldingEdit />} />
           <Route path="/goals" element={<Goals />} />
           <Route path="/goals/new" element={<GoalEdit key="new" />} />

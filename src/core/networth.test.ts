@@ -35,6 +35,8 @@ describe('net worth snapshot', () => {
     expect(s).toEqual({
       date: '2026-11-17', netPaise: L(25), holdingsPaise: L(62), bankPaise: L(3), liabilitiesPaise: -L(40),
       byClass: { retirement: 0, market: 0, deposits: 0, gold_other: L(62) },
+      // Each asset holding's value; the loan is left out.
+      values: { p: L(60), g: L(2) },
     })
   })
 })

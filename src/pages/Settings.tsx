@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { useLock, type Lock } from '../data/lockContext'
 import { useStore } from '../data/storeContext'
 
@@ -122,6 +123,13 @@ export default function Settings() {
               ))}
             </ul>
           )}
+        </section>
+      )}
+      {config && (
+        <section className="card flush">
+          <div className="card-head"><h2>Prices</h2></div>
+          <Link to="/prices" className="row"><span className="row-main"><span className="row-title">Are prices updating?</span><span className="row-sub">The morning runs and each holding's price date</span></span><span aria-hidden="true">›</span></Link>
+          <Link to="/portfolio/changes" className="row"><span className="row-main"><span className="row-title">Portfolio changes</span><span className="row-sub">Day by day, week by week, month by month</span></span><span aria-hidden="true">›</span></Link>
         </section>
       )}
       {lock && <PasskeyCard lock={lock} />}

@@ -32,6 +32,8 @@ function toSnapshot(r: PullResult): Snapshot {
     netWorth: r.netWorth ?? [],
     goals: r.goals ?? [],
     fundBuys: r.fundBuys ?? [],
+    priceRuns: r.priceRuns ?? [],
+    triggers: r.triggers ?? null,
     problems: r.problems,
   }
 }

@@ -437,3 +437,24 @@ describe('fund purchases from emails', () => {
     expect(env.tab('Fund buys')).toHaveLength(6)
   })
 })
+
+describe('price runs and daily values', () => {
+  it('records each run, keeps each holding\'s value in the snapshot, and tells the app about the morning job', () => {
+    const { env, token } = ready()
+    env.call({
+      token, action: 'push', holdings: [
+        { id: 'f', type: 'mf', name: 'Fund', institution: '', code: '100001', units: '100', unitsDate: '', pricePaise: null, priceDate: '', investedPaise: null, valuePaise: null, valueDate: '', ratePct: null, startDate: '', maturityDate: '', compounding: '', payout: false, monthlyPaise: null, tenureMonths: null, notes: '', updatedAt: '2026-11-17T09:00:00.000Z', deleted: false },
+        { id: 'x', type: 'mf', name: 'No code', institution: '', code: '999999', units: '1', unitsDate: '', pricePaise: null, priceDate: '', investedPaise: null, valuePaise: null, valueDate: '', ratePct: null, startDate: '', maturityDate: '', compounding: '', payout: false, monthlyPaise: null, tenureMonths: null, notes: '', updatedAt: '2026-11-17T09:00:00.000Z', deleted: false },
+      ],
+    })
+    env.web['https://www.amfiindia.com/spages/NAVAll.txt'] = { code: 200, body: 'Scheme Code;a;b;Name;Net Asset Value;Date\n100001;x;-;Example Fund;87.6543;14-Nov-2026\n' }
+    const r = env.call({ token, action: 'refreshPrices' })
+    expect(r.priceRuns).toEqual([expect.objectContaining({ updated: 1, wanted: 2, priced: 1 })])
+    expect(r.triggers).toEqual(['readInbox', 'refreshPrices'])
+    expect(r.netWorth[0].values).toEqual({ f: 876500, x: 0 })
+    expect(env.tab('Net worth')[1][9]).toBe('f:8765; x:0')
+    // Runs are kept newest first, at most 14.
+    for (let i = 0; i < 15; i++) env.call({ token, action: 'refreshPrices' })
+    expect(env.call({ token, action: 'pull' }).priceRuns).toHaveLength(14)
+  })
+})
