@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { GeminiError, testKey } from '../core/ask/gemini'
 import { useLock, type Lock } from '../data/lockContext'
 import { useStore } from '../data/storeContext'
 
@@ -133,6 +134,7 @@ export default function Settings() {
         </section>
       )}
       {lock && <PasskeyCard lock={lock} />}
+      <GeminiCard />
       <section className="card stack">
         <h2>Privacy</h2>
         <p className="muted">
@@ -196,6 +198,80 @@ function PasskeyCard({ lock }: { lock: Lock }) {
         </>
       )}
       {err && <p className="banner err" role="alert">{err}</p>}
+    </section>
+  )
+}
+
+const MODELS = [
+  { id: 'gemini-flash-latest', label: 'Gemini Flash (default)' },
+  { id: 'gemini-flash-lite-latest', label: 'Gemini Flash-Lite (faster, lighter)' },
+  { id: 'gemini-pro-latest', label: 'Gemini Pro (slower; may need billing)' },
+]
+
+/** The owner's Gemini key for Ask: on this device only, sent only to Gemini in a header. */
+function GeminiCard() {
+  const { gemini, setGemini } = useStore()
+  const [key, setKey] = useState('')
+  const [state, setState] = useState<{ busy?: boolean; ok?: string; err?: string }>({})
+  const test = async (k: string) => {
+    setState({ busy: true })
+    try {
+      await testKey(k)
+      setState({ ok: 'The key works.' })
+      return true
+    } catch (e) {
+      setState({ err: e instanceof GeminiError ? e.message : 'Could not check the key.' })
+      return false
+    }
+  }
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
+    const k = key.trim()
+    if (!k) return
+    if (await test(k)) {
+      setGemini({ ...gemini, key: k })
+      setKey('')
+      setState({ ok: 'Saved. The key works.' })
+    }
+  }
+  return (
+    <section className="card stack" id="gemini">
+      <h2>Gemini (for Ask)</h2>
+      {gemini.key ? (
+        <p className="muted">A key is saved on this device (ending …{gemini.key.slice(-4)}). It is sent only to Google's Gemini, in a request header, and never to your sheet.</p>
+      ) : (
+        <p className="muted">
+          Ask uses Google's Gemini with your own API key. Make a key just for Jhapi at{' '}
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio</a>, in its own Google Cloud project, so you can see its use and switch it off on its own.
+        </p>
+      )}
+      <form className="stack" onSubmit={(e) => void save(e)}>
+        <label className="field">
+          <span>{gemini.key ? 'Replace the key' : 'Gemini API key'}</span>
+          <input className="input" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="AIza…" />
+        </label>
+        <span className="btn-row">
+          <button type="submit" className="btn primary" disabled={!key.trim() || state.busy}>{state.busy ? 'Checking…' : 'Save'}</button>
+          {gemini.key && <button type="button" className="btn" disabled={state.busy} onClick={() => void test(gemini.key)}>Test key</button>}
+          {gemini.key && (
+            <button type="button" className="btn danger" onClick={() => { if (window.confirm('Remove the Gemini key from this device?')) { setGemini({ ...gemini, key: '' }); setState({}) } }}>
+              Remove
+            </button>
+          )}
+        </span>
+      </form>
+      {state.ok && <p className="banner ok-banner" role="status">{state.ok}</p>}
+      {state.err && <p className="banner err" role="alert">{state.err}</p>}
+      <label className="field">
+        <span>Model</span>
+        <select className="input" value={gemini.model} onChange={(e) => setGemini({ ...gemini, model: e.target.value })}>
+          {MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+        </select>
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={gemini.suggestions} onChange={(e) => setGemini({ ...gemini, suggestions: e.target.checked })} /> Let Gemini suggest category and name changes (nothing changes until you tap Apply)
+      </label>
+      <p className="muted small">On Gemini's free tier, Google may use what is sent to improve its products, and people may read it; turning on billing for the key's project stops that. If the chosen model is busy, Ask tries Flash-Lite.</p>
     </section>
   )
 }

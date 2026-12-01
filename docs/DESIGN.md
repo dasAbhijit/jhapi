@@ -2,7 +2,7 @@
 
 A personal finance tracker for Indian money: bank and card transactions read automatically from bank alert emails, plus every kind of asset and loan (EPF, PPF, NPS, mutual funds, stocks, FDs, gold, property, home loan), goals with forecasts, a chat to ask about your money, and an AI outlook. Amounts are in rupees (₹). See [Requirements](REQUIREMENTS.md) for what it must do and how each item will be checked.
 
-**Status:** M0, M1, M4a–d, M5a–b, M6, M8a (passkey lock) and M8b (CAS import) are built and tested (M6b: goal SIPs from holdings and yearly top-up); the app is live at https://dasabhijit.github.io/jhapi/. M5c, M7 and the rest of M8 (CSV export, guide) are next. See section 10.
+**Status:** M0, M1, M4a–d, M5a–b, M6, M8a (passkey lock) and M8b (CAS import) are built and tested (M6b: goal SIPs from holdings and yearly top-up; M6c: fund purchases from emails; M5e: portfolio changes and price status; M7a: Ask); the app is live at https://dasabhijit.github.io/jhapi/. M5c, M5d, the AI Outlook (M7b) and the rest of M8 (CSV export, guide) are next. See section 10.
 
 Jhapi (ঝাঁপি) is short for *Lokkhir Jhapi*, the small pot of savings kept in many Bengali homes.
 
@@ -151,7 +151,11 @@ Amounts are **rupees** in the sheet and integer **paise** in the app. Dates are 
   - Typing a `Value` overrides the calculation for loans and market holdings, e.g. the outstanding amount from the lender's statement.
 - Liabilities count as negative.
 
-**Net worth:** `Date`, `Net worth`, `Holdings`, `Bank balances`, `Loans`, `Retirement`, `Market`, `Deposits`, `Gold & other`. One row per day, written by the script at 7 AM (and by **Update prices now**), replacing that day's row if it runs again. The Home chart reads it.
+**Net worth:** `Date`, `Net worth`, `Holdings`, `Bank balances`, `Loans`, `Retirement`, `Market`, `Deposits`, `Gold & other`, `Values`. One row per day, written by the script at 7 AM (and by **Update prices now**), replacing that day's row if it runs again. The Home chart reads it. `Values` (added later, so last) holds each asset holding's value that day as `id:rupees; …`, for the Changes screen.
+
+**Price runs (M5e):** each morning run is remembered in the script's properties (the last 14: time, holdings priced of those with a code, how many changed, notes), and a pull also says which timed jobs exist. The app's **Prices** screen shows the last 7 days (a day with no run is flagged), each holding's price date (more than 3 working days old is flagged), and a plain banner when the morning job is late or missing, with the fix (run Set up).
+
+**Portfolio changes (M5e, `src/core/changes.ts`):** the **Changes** screen (Portfolio › Last 7 days, or Settings) has Week (7 market days), Month (4 complete Monday–Sunday weeks and this week so far) and Year (11 complete months and this month so far). The 7 AM snapshot dated D shows the close of D − 1, so each bar is labelled with that market day and weekends come out flat. The portfolio is the holdings' assets (no loans, no bank balances). Each change is split into money put in (fund purchases by when their units landed; a sale at the fund's price; monthly EPF/PPF/SSY/RD contributions on the 1st), holdings added or removed by hand (from `Values`), and the market move (the rest). Biggest moves are per holding, market only. History starts with the first snapshot (17 Nov 2026); older periods say "no history yet".
 
 **Prices (auto):** a helper tab of `GOOGLEFINANCE` formulas the script rewrites each morning; not synced.
 
@@ -274,8 +278,8 @@ Built for **iPhone and iPad in Safari**. Phone layout uses the 390px design widt
 | Goal detail ✅ | Name, cost, year, inflation, optional return; a share box for each holding, showing its SIP; the goal's other SIP; yearly top-up (10% by default); live cost in target year, set aside today, SIP now (from holdings + other, and what it reaches by the last year), SIP needed to start, forecast band and chance |
 | EPF, Loan, other holding detail (M5c) | Balance, breakdown, rates by year, events (prepayments, rate changes), the matching actions |
 | CAS import ✅ | Choose the PDF and type its password; then each fund with units, NAV and cost, and a choice (add as new, update a holding, skip); shares with an NSE symbol box; what could not be read; Import |
-| Ask (M7) | Chat about spending, payees, subscriptions, holdings, loans and goals, with a one-time "what Gemini sees" card, chips, streamed answers, "What Gemini saw" under each answer, links into Transactions, and suggested-change cards with Apply |
-| Settings: Gemini (M7) | Key (Save, Test key, Remove), model name, "Let Ask suggest changes", what Gemini sees |
+| Ask ✅ | Chat about spending, payees, subscriptions, holdings, loans and goals, with a one-time "what Gemini sees" card, chips, streamed answers, "What Gemini saw" under each answer, links into Transactions, and suggested-change cards with Apply |
+| Settings: Gemini ✅ | Key (Save, Test key, Remove), model name, "Let Ask suggest changes", what Gemini sees |
 | AI Outlook and asset detail (M7) | Portfolio and per-class ranges, assumption changes, drivers, track record |
 | Lock screen ✅ | "Jhapi is locked", **Unlock with passkey**, the passkey's name, and "Can't use your passkey?" → **Forget this device's copy**. Settings has a **Passkey lock** card: Turn on; when on, Lock now and Turn off |
 
@@ -298,7 +302,9 @@ Re-planned on 17 Nov 2026 when the owner chose the Google Sheet as the store.
 | M6c ✅ | Fund purchases from Coin, KFintech and CDSL emails added to the matching fund once (Fund buys tab, units date); Funds & goals screen; Portfolio banner for waiting purchases | Tests: the three email layouts (and flattened HTML), matching, duplicates across emails, CAS boundary, sales, waiting then added; round trip through the built script; the screen saves a 60/40 split and a whole fund. Checked against the owner's real emails locally |
 | M5d | EPF, NPS and PPF contributions (section 7.1) | Owner's PPF, NPS and EPF match their passbooks/statements |
 | M6 ✅ | Goals tab synced both ways; Goals and goal detail screens; holdings set aside by share; SIP needed; 1,000-run forecast band and chance; over-100% warning; goals on Home | Round trip: a goal with a 50% share of a fund lands in the sheet and shows BEHIND with its chance |
-| M7 | Gemini key in Settings; **Ask** (chat with lookups, "What Gemini saw", suggested changes); AI Outlook; Gemini fallback for unparsed emails | Tests with a fake Gemini pass (section 8.1); Ask answers "food this month vs last" correctly with a real key on the owner's iPhone |
+| M5e ✅ | Each holding's value in the daily snapshot; price runs and timed jobs reported to the app; Changes (week by day, month by week, year by month; market vs money put in vs by hand; biggest moves); Prices screen; status line on Portfolio | Tests: periods (incl. a Monday and the 1st), attribution with a purchase, a hand-added holding, a sale and EPF contributions; price health (ok, late, never, no trigger, stale); script keeps 14 runs and the Values column. Checked at phone size |
+| M7a ✅ | Gemini key in Settings (Save tests it first, Test key, Remove, model, suggestions switch); **Ask** tab: first-time "What Gemini sees" card, chips, streamed answers with Stop, lookups (also `portfolio_changes`), "What Gemini saw", links into Transactions, suggested-change cards with Apply/Review/Dismiss, New chat, Copy | Tests with a fake Gemini: each lookup on fixed data; the loop (5-lookup cap, unknown tool, fallback model only before text, history); nothing secret in any request; key only in a header; Apply reaches the sheet. The real endpoint was reached from the browser (CORS) and a bad key read plainly. Open: a real key on the owner's iPhone |
+| M7b | AI Outlook; Gemini fallback for unparsed emails | |
 | M8a ✅ | Passkey lock: data on the device encrypted with a key from the passkey's PRF; lock screen; auto-lock; turn off; forget this device | Tests: nothing readable left in storage once on; lock, unlock, wrong passkey, 5-minute auto-lock, turn off, forget. Live check on the owner's iPhone and iPad |
 | M8b ✅ | CAS PDF import on the device (CAMS/KFintech detailed, CAMS summary, NSDL/CDSL); funds priced every morning by ISIN; shares by NSE symbol | Tests: a real AES-256 encrypted PDF through pdf.js; both statement layouts; import into the app, rows in the sheet, morning prices by ISIN. Live check with the owner's own CAS |
 | M8 | CSV export, user guide in `docs/` synced to GitBook | Installed on the owner's phone and in daily use |

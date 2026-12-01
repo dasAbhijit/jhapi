@@ -86,6 +86,8 @@ Every requirement starts as **Planned**. The milestone column refers to the buil
 | E6 | Stocks, ETFs and SGBs are valued from daily prices; mutual funds from daily NAVs | M5b | Auto (script on fake AMFI and GOOGLEFINANCE); Open for the first real morning run |
 | E7 | EMI and contribution emails update the matching loan or holding | M5 | Partly: fund purchases done (E9); EPF, NPS, PPF planned (E10) |
 | E9 | Fund purchases and demat fund credits/debits from Zerodha Coin, KFintech and CDSL emails are added to the matching fund's units once, so its goals move; ones with no fund wait and are shown | M6c | Auto (parsers on the three layouts, duplicates, CAS boundary, round trip); checked on the owner's real emails locally; Open for the first live run |
+| E11 | The owner can see how the portfolio changed each day of the last week, each week of the last month and each month of the last year, split into market move and money put in | M5e | Auto (changes tests); Open for real history |
+| E12 | The owner can see whether the morning price job ran, and which prices are out of date | M5e | Auto (price health tests, script runs); Open for the first live mornings |
 | E10 | EPF, NPS and PPF contributions are added as they happen (PPF deposits from bank transfers, NPS contribution emails and NAVs, EPF passbook import) | M5d | Planned (DESIGN 7.1) |
 | E8 | The owner can import a CAS statement PDF for mutual funds and demat holdings; after that, fund values update every morning without another import | M8b | Auto (encrypted PDF through pdf.js, both layouts, import into the sheet, morning prices by ISIN); Open for the owner's own CAS |
 
@@ -138,14 +140,14 @@ Every requirement starts as **Planned**. The milestone column refers to the buil
 
 | ID | Requirement | Milestone | Verified |
 |---|---|---|---|
-| J1 | The owner can enter, test and remove a Gemini key in Settings. It is kept only in that browser and sent only to Gemini, in a header | M7 | Planned |
-| J2 | The owner can ask questions about spending, payees, subscriptions, holdings, loans and goals, and get a streamed answer they can stop | M7 | Planned |
-| J3 | Gemini gets data only through read-only lookups run on the device; every number in an answer comes from a lookup | M7 | Planned |
-| J4 | Account and card numbers, reference numbers, notes, email text and the secret code are never sent to Gemini | M7 | Planned (test on the request body) |
-| J5 | Each answer shows what Gemini saw. Before the first question, a card says what is and is not sent, including the free-tier note | M7 | Planned |
-| J6 | Gemini can suggest a category or display name change; nothing changes until the owner taps Apply, and applied changes sync like any edit | M7 | Planned |
-| J7 | Answers can link into Transactions with the matching rows | M7 | Planned |
-| J8 | Ask says its answers are model output from the owner's data, not financial advice | M7 | Planned |
+| J1 | The owner can enter, test and remove a Gemini key in Settings. It is kept only in that browser and sent only to Gemini, in a header | M7a | Auto (fake Gemini tests); Open for a real key on the owner's iPhone |
+| J2 | The owner can ask questions about spending, payees, subscriptions, holdings, loans and goals, and get a streamed answer they can stop | M7a | Auto (fake Gemini tests); Open for a real key on the owner's iPhone |
+| J3 | Gemini gets data only through read-only lookups run on the device; every number in an answer comes from a lookup | M7a | Auto (fake Gemini tests); Open for a real key on the owner's iPhone |
+| J4 | Account and card numbers, reference numbers, notes, email text and the secret code are never sent to Gemini | M7a | Auto (fake Gemini tests); Open for a real key on the owner's iPhone |
+| J5 | Each answer shows what Gemini saw. Before the first question, a card says what is and is not sent, including the free-tier note | M7a | Auto (fake Gemini tests); Open for a real key on the owner's iPhone |
+| J6 | Gemini can suggest a category or display name change; nothing changes until the owner taps Apply, and applied changes sync like any edit | M7a | Auto (fake Gemini tests); Open for a real key on the owner's iPhone |
+| J7 | Answers can link into Transactions with the matching rows | M7a | Auto (fake Gemini tests); Open for a real key on the owner's iPhone |
+| J8 | Ask says its answers are model output from the owner's data, not financial advice | M7a | Auto (fake Gemini tests); Open for a real key on the owner's iPhone |
 
 ## 4. Non-functional requirements
 

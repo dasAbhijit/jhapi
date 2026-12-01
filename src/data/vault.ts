@@ -14,7 +14,7 @@ import type { KV } from './localStore'
 export const LOCK_KEY = 'jhapi.lock'
 export const VAULT_PREFIX = 'jhapi.vault.'
 /** Plain keys LocalStore writes when the lock is off. */
-export const PLAIN_KEYS = ['jhapi.sheet', 'jhapi.snapshot', 'jhapi.pending', 'jhapi.device']
+export const PLAIN_KEYS = ['jhapi.sheet', 'jhapi.snapshot', 'jhapi.pending', 'jhapi.device', 'jhapi.gemini']
 const CHECK_TEXT = 'jhapi-vault-v1'
 
 export interface LockRecord {

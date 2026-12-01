@@ -1,4 +1,5 @@
 import { NavLink, Route, Routes } from 'react-router-dom'
+import Ask from './pages/Ask.tsx'
 import CasImport from './pages/CasImport.tsx'
 import Changes from './pages/Changes.tsx'
 import Prices from './pages/Prices.tsx'
@@ -17,6 +18,7 @@ const TABS = [
   { to: '/', label: 'Home', icon: 'M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z' },
   { to: '/transactions', label: 'Transactions', icon: 'M4 6h16M4 12h16M4 18h10' },
   { to: '/portfolio', label: 'Invest', icon: 'M3 17l6-6 4 4 8-8M15 7h6v6' },
+  { to: '/ask', label: 'Ask', icon: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z' },
   { to: '/settings', label: 'Settings', icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2M18 12h2M12 4v2M12 18v2' },
 ]
 
@@ -39,6 +41,7 @@ export default function App() {
           <Route path="/goals/new" element={<GoalEdit key="new" />} />
           <Route path="/goals/funds" element={<FundGoals />} />
           <Route path="/goals/:id" element={<GoalEdit />} />
+          <Route path="/ask" element={<Ask />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Placeholder title="Not found" />} />
         </Routes>

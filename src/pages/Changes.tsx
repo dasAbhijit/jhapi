@@ -74,7 +74,7 @@ function Bars({ rows, caption }: { rows: Change[]; caption: string }) {
                 const to = from + p.v
                 if (p.v > 0) pos = to
                 else neg = to
-                return <rect key={k} x={x} y={y(Math.max(from, to))} width={bw} height={Math.max(1, Math.abs(y(from) - y(to)))} rx="2" className={`bar ${p.cls}`} />
+                return <rect key={k} x={x} y={y(Math.max(from, to))} width={bw} height={Math.max(1, Math.abs(y(from) - y(to)))} rx="2" className={`bx ${p.cls}`} />
               })
             )}
             <text x={cx} y={H - 8} textAnchor="middle" className="bars-label">{r.period.label}</text>
@@ -143,10 +143,10 @@ export default function Changes() {
         <div className="card-head"><h2>{meta.chart}</h2></div>
         <div className="pad"><Bars rows={c.rows} caption={meta.chart} /></div>
         <div className="legend pad">
-          <span><i className="bar up" />Market up</span>
-          <span><i className="bar down" />Market down</span>
-          <span><i className="bar put" />Money you put in</span>
-          {c.byHandPaise !== 0 && <span><i className="bar hand" />Added by you</span>}
+          <span><i className="bx up" />Market up</span>
+          <span><i className="bx down" />Market down</span>
+          <span><i className="bx put" />Money you put in</span>
+          {c.byHandPaise !== 0 && <span><i className="bx hand" />Added by you</span>}
         </div>
       </section>
 

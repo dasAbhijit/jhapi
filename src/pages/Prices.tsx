@@ -27,7 +27,7 @@ export default function Prices() {
         <h1>Prices</h1>
         <Link className="link-btn" to="/portfolio/changes">Changes</Link>
       </div>
-      <div className={`banner ${banner.cls} block`} role="status">
+      <div className={`banner ${banner.cls} stacked`} role="status">
         <strong>{banner.title}</strong>
         <span>{banner.text}</span>
       </div>

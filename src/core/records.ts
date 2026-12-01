@@ -67,6 +67,12 @@ const INSTITUTION_NAMES: Record<string, string> = {
 const KIND_NAMES: Record<string, string> = { bank: 'Bank', credit_card: 'Card', wallet: 'Wallet', fastag: 'FASTag' }
 
 /** "axis-bank-1111" → "Axis Bank ••1111". Unknown keys are shown as typed. */
+/** The bank or card without its digits ("Axis Bank", "ICICI Card"): what Ask may send to Gemini. */
+export function accountName(key: string): string {
+  const [inst, kind] = key.split('-')
+  return INSTITUTION_NAMES[inst] ? [INSTITUTION_NAMES[inst], KIND_NAMES[kind] ?? kind].join(' ') : 'Other account'
+}
+
 export function accountLabel(key: string): string {
   const [inst, kind, last] = key.split('-')
   if (!INSTITUTION_NAMES[inst]) return key

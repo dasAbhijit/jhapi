@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 import type { Holding } from '../core/holdings'
 import type { Goal } from '../core/goalPlan'
 import type { Rule, Txn } from '../core/records'
-import type { Snapshot } from './localStore'
+import type { GeminiSettings, Snapshot } from './localStore'
 import type { SheetConfig } from './sheetClient'
 
 export interface Store {
@@ -34,6 +34,9 @@ export interface Store {
   saveRule(r: Rule, apply?: boolean): void
   resolveReview(id: string, resolved: boolean): void
   clearNotice(): void
+  /** The Gemini key and Ask settings on this device. */
+  gemini: GeminiSettings
+  setGemini(g: GeminiSettings | null): void
 }
 
 export const Ctx = createContext<Store | null>(null)

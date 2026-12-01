@@ -12,7 +12,7 @@ import { aliasFor, type Alias } from '../core/aliases'
 import type { Holding } from '../core/holdings'
 import type { Goal } from '../core/goalPlan'
 import type { Rule, Txn } from '../core/records'
-import { LocalStore, queueGoal, queueHolding, queueName, queueReview, queueRule, queueTxn, withPending, type Pending, type Snapshot } from './localStore'
+import { LocalStore, queueGoal, queueHolding, queueName, queueReview, queueRule, queueTxn, withPending, type GeminiSettings, type Pending, type Snapshot } from './localStore'
 import { SheetClient, SheetError, validateUrl, type PullResult, type SheetConfig, type Transport } from './sheetClient'
 import { Ctx, type Store } from './storeContext'
 
@@ -41,6 +41,15 @@ function toSnapshot(r: PullResult): Snapshot {
 export function StoreProvider({ children, local = new LocalStore(), transport }: { children: ReactNode; local?: LocalStore; transport?: Transport }) {
   const [config, setConfig] = useState<SheetConfig | null>(() => local.config())
   const [snapshot, setSnapshot] = useState<Snapshot | null>(() => local.snapshot())
+  const [gemini, setGeminiState] = useState(() => local.gemini())
+  const setGemini = useCallback(
+    (g: GeminiSettings | null) => {
+      local.setGemini(g)
+      setGeminiState(local.gemini())
+    },
+    [local],
+  )
+
   const [pending, setPending] = useState<Pending>(() => local.pending())
   const [syncing, setSyncing] = useState(false)
   const [readingInbox, setReadingInbox] = useState(false)
@@ -166,6 +175,8 @@ export function StoreProvider({ children, local = new LocalStore(), transport }:
   )
 
   const disconnect = useCallback(() => {
+    local.setGemini(null)
+    setGeminiState(local.gemini())
     local.setConfig(null)
     local.setSnapshot(null)
     local.setPending({ transactions: [], review: [], rules: [], names: [], holdings: [], goals: [] })
@@ -288,6 +299,8 @@ export function StoreProvider({ children, local = new LocalStore(), transport }:
   const data = useMemo(() => (snapshot ? withPending(snapshot, pending) : null), [snapshot, pending])
 
   const value: Store = {
+    gemini,
+    setGemini,
     saveGoal,
     refreshPrices,
     refreshingPrices,

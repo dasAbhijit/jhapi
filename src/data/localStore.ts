@@ -86,7 +86,20 @@ export function memoryKV(): KV {
   return { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v), remove: (k) => void m.delete(k), keys: () => [...m.keys()] }
 }
 
-const KEYS = { config: 'jhapi.sheet', snapshot: 'jhapi.snapshot', pending: 'jhapi.pending', device: 'jhapi.device' }
+const KEYS = { config: 'jhapi.sheet', snapshot: 'jhapi.snapshot', pending: 'jhapi.pending', device: 'jhapi.device', gemini: 'jhapi.gemini' }
+
+/** The owner's Gemini key and Ask settings, on this device only (encrypted with the rest when the passkey lock is on). */
+export interface GeminiSettings {
+  key: string
+  model: string
+  /** Let Gemini suggest category and display-name changes (shown as cards; nothing changes until Apply). */
+  suggestions: boolean
+  /** The owner has read what is and is not sent. */
+  seenIntro: boolean
+}
+
+export const DEFAULT_MODEL = 'gemini-flash-latest'
+export const FALLBACK_MODEL = 'gemini-flash-lite-latest'
 
 function read<T>(kv: KV, key: string): T | null {
   const raw = kv.get(key)
@@ -129,6 +142,16 @@ export class LocalStore {
   setPending(p: Pending) {
     if (p.transactions.length === 0 && p.review.length === 0 && p.rules.length === 0 && p.names.length === 0 && p.holdings.length === 0 && p.goals.length === 0) this.kv.remove(KEYS.pending)
     else this.kv.set(KEYS.pending, JSON.stringify(p))
+  }
+
+  gemini(): GeminiSettings {
+    const g = read<Partial<GeminiSettings>>(this.kv, KEYS.gemini)
+    return { key: g?.key ?? '', model: g?.model || DEFAULT_MODEL, suggestions: g?.suggestions ?? true, seenIntro: g?.seenIntro ?? false }
+  }
+
+  setGemini(g: GeminiSettings | null) {
+    if (g && (g.key || g.seenIntro)) this.kv.set(KEYS.gemini, JSON.stringify(g))
+    else this.kv.remove(KEYS.gemini)
   }
 
   /** A name for this device in the sheet's Log, e.g. "iPhone Safari". */
