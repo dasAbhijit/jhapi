@@ -12,7 +12,8 @@ import type { Paise } from './money'
 import { annualCreditValue } from './savings'
 
 export type HoldingClass = 'retirement' | 'market' | 'deposits' | 'gold_other' | 'liabilities'
-export type Method = 'calc' | 'price' | 'manual' | 'loan'
+/** estimate: property, grown from its last valuation (or purchase) at the owner's expected rate. */
+export type Method = 'calc' | 'price' | 'manual' | 'loan' | 'estimate'
 
 interface TypeInfo {
   label: string
@@ -41,7 +42,7 @@ export const HOLDING_TYPES = {
   scss: { label: 'SCSS', cls: 'deposits', method: 'calc', compounding: 'quarterly', payout: true, fields: ['investedPaise', 'ratePct', 'startDate', 'maturityDate'] },
   pomis: { label: 'Post Office MIS', cls: 'deposits', method: 'calc', compounding: 'monthly', payout: true, fields: ['investedPaise', 'ratePct', 'startDate', 'maturityDate'] },
   gold: { label: 'Gold / silver', cls: 'gold_other', method: 'manual', fields: ['valuePaise', 'valueDate', 'investedPaise'] },
-  property: { label: 'Property', cls: 'gold_other', method: 'manual', fields: ['valuePaise', 'valueDate', 'investedPaise'] },
+  property: { label: 'Property', cls: 'gold_other', method: 'estimate', fields: ['investedPaise', 'startDate', 'valuePaise', 'valueDate', 'ratePct'] },
   cash: { label: 'Cash / wallet', cls: 'gold_other', method: 'manual', fields: ['valuePaise', 'valueDate'] },
   lent: { label: 'Money lent', cls: 'gold_other', method: 'manual', fields: ['valuePaise', 'valueDate', 'maturityDate'] },
   other: { label: 'Other asset', cls: 'gold_other', method: 'manual', fields: ['institution', 'valuePaise', 'valueDate', 'investedPaise'] },
@@ -138,6 +139,16 @@ export function valueHolding(h: Holding, today: ISODate): Valuation {
     case 'manual':
       return manual()
 
+    case 'estimate': {
+      const p = propertyValue(h, today)
+      if (!p) return { valuePaise: 0, method: 'estimate', asOf: '', detail: '', missing: 'Enter what you paid or a recent valuation' }
+      const from = p.fromValuation ? 'Valued' : 'Bought for'
+      const base = `${from} ${shortRupees(p.basePaise)}${p.baseDate ? ` on ${p.baseDate}` : ''}`
+      return p.grown
+        ? { valuePaise: p.valuePaise, method: 'estimate', asOf: today, detail: `${base}, grown at ${h.ratePct}% a year` }
+        : { valuePaise: p.valuePaise, method: 'estimate', asOf: p.baseDate, detail: base }
+    }
+
     case 'price': {
       if (h.units && h.pricePaise !== null) {
         try {
@@ -205,6 +216,57 @@ export function valueHolding(h: Holding, today: ISODate): Valuation {
       return { valuePaise: v.valuePaise, method: 'calc', asOf: today, detail: v.matured ? 'Matured: move the money or close this' : `Calculated at ${h.ratePct}%` }
     }
   }
+}
+
+const shortRupees = (p: Paise) => {
+  const r = p / 100
+  if (r >= 1e7) return `₹${(r / 1e7).toFixed(2).replace(/\.?0+$/, '')} Cr`
+  if (r >= 1e5) return `₹${(r / 1e5).toFixed(2).replace(/\.?0+$/, '')} L`
+  return `₹${Math.round(r).toLocaleString('en-IN')}`
+}
+
+export interface PropertyValue {
+  /** Estimated value today. */
+  valuePaise: Paise
+  /** The figure it is grown from: the latest valuation, or the purchase price if there is none. */
+  basePaise: Paise
+  baseDate: ISODate | ''
+  fromValuation: boolean
+  /** True when the expected growth rate was applied. */
+  grown: boolean
+}
+
+/**
+ * A property's value today: its latest valuation (or, without one, what was paid) grown at the owner's
+ * expected rate, compounded yearly, from that date to today. A fresh valuation resets the starting point,
+ * so the estimate never drifts far from a real figure.
+ */
+export function propertyValue(h: Pick<Holding, 'investedPaise' | 'startDate' | 'valuePaise' | 'valueDate' | 'ratePct'>, today: ISODate): PropertyValue | null {
+  const fromValuation = h.valuePaise !== null
+  const basePaise = fromValuation ? h.valuePaise : h.investedPaise
+  const baseDate = fromValuation ? h.valueDate : h.startDate
+  if (basePaise === null) return null
+  if (!h.ratePct || !baseDate || baseDate >= today) return { valuePaise: basePaise, basePaise, baseDate, fromValuation, grown: false }
+  const years = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${baseDate}T00:00:00Z`)) / (365.25 * 86400000)
+  return { valuePaise: Math.round(basePaise * (1 + h.ratePct / 100) ** years), basePaise, baseDate, fromValuation, grown: true }
+}
+
+export interface PropertyGain {
+  boughtPaise: Paise
+  valuePaise: Paise
+  gainPaise: Paise
+  years: number
+  /** Growth a year since purchase, compounded; null when held under a year or the price is unknown. */
+  cagrPct: number | null
+}
+
+/** What a property has gained since it was bought, by today's estimate. */
+export function propertyGain(h: Holding, today: ISODate): PropertyGain | null {
+  const v = propertyValue(h, today)
+  if (!v || !h.investedPaise || !h.startDate || h.startDate > today) return null
+  const years = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${h.startDate}T00:00:00Z`)) / (365.25 * 86400000)
+  const cagrPct = years >= 1 ? ((v.valuePaise / h.investedPaise) ** (1 / years) - 1) * 100 : null
+  return { boughtPaise: h.investedPaise, valuePaise: v.valuePaise, gainPaise: v.valuePaise - h.investedPaise, years, cagrPct }
 }
 
 export interface PortfolioSummary {

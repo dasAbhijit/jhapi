@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blankHolding, summarise, valueHolding, type Holding } from './holdings'
+import { blankHolding, propertyGain, propertyValue, summarise, valueHolding, type Holding } from './holdings'
 
 const L = (lakh: number) => Math.round(lakh * 1e7)
 const R = (rupees: number) => Math.round(rupees * 100)
@@ -58,5 +58,34 @@ describe('portfolio summary', () => {
     expect(s.assetsPaise).toBe(R(107100) + L(60))
     expect(s.liabilitiesPaise).toBe(-L(40))
     expect(s.netPaise).toBe(R(107100) + L(20))
+  })
+})
+
+describe('property at present value', () => {
+  it('grows the purchase price at the expected rate until there is a valuation', () => {
+    const flat = h('property', { investedPaise: L(50), startDate: '2020-12-04' })
+    expect(valueHolding(flat, '2026-12-04')).toMatchObject({ method: 'estimate', valuePaise: L(50), asOf: '2020-12-04' })
+    const grown = valueHolding({ ...flat, ratePct: 6 }, '2026-12-04')
+    expect(grown.method).toBe('estimate')
+    expect(grown.asOf).toBe('2026-12-04')
+    expect(grown.valuePaise / L(50)).toBeCloseTo(1.06 ** 6, 3)
+    expect(grown.detail).toBe('Bought for ₹50 L on 2020-12-04, grown at 6% a year')
+  })
+  it('a newer valuation restarts the estimate, and the gain is against the price paid', () => {
+    const p = h('property', { investedPaise: L(50), startDate: '2020-12-04', valuePaise: L(80), valueDate: '2025-12-04', ratePct: 5 })
+    const v = propertyValue(p, '2026-12-04')!
+    expect(v.fromValuation).toBe(true)
+    expect(v.valuePaise / L(80)).toBeCloseTo(1.05, 3)
+    const g = propertyGain(p, '2026-12-04')!
+    expect(g.gainPaise).toBe(v.valuePaise - L(50))
+    expect(g.cagrPct!).toBeCloseTo(((v.valuePaise / L(50)) ** (1 / g.years) - 1) * 100, 3)
+    expect(g.years).toBeCloseTo(6, 2)
+    expect(valueHolding(p, '2026-12-04').detail).toBe('Valued ₹80 L on 2025-12-04, grown at 5% a year')
+  })
+  it('counts in net worth at today\'s estimate, and asks for a figure when there is none', () => {
+    const p = h('property', { investedPaise: L(100), startDate: '2025-12-04', ratePct: 10 })
+    expect(summarise([p], '2026-12-04').netPaise / L(100)).toBeCloseTo(1.1, 3)
+    expect(valueHolding(h('property', { ratePct: 5 }), '2026-12-04').missing).toBe('Enter what you paid or a recent valuation')
+    expect(propertyGain(h('property', { valuePaise: L(1) }), '2026-12-04')).toBeNull()
   })
 })

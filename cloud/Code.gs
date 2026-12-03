@@ -1169,7 +1169,7 @@ var JhapiCore = (() => {
     scss: { label: "SCSS", cls: "deposits", method: "calc", compounding: "quarterly", payout: true, fields: ["investedPaise", "ratePct", "startDate", "maturityDate"] },
     pomis: { label: "Post Office MIS", cls: "deposits", method: "calc", compounding: "monthly", payout: true, fields: ["investedPaise", "ratePct", "startDate", "maturityDate"] },
     gold: { label: "Gold / silver", cls: "gold_other", method: "manual", fields: ["valuePaise", "valueDate", "investedPaise"] },
-    property: { label: "Property", cls: "gold_other", method: "manual", fields: ["valuePaise", "valueDate", "investedPaise"] },
+    property: { label: "Property", cls: "gold_other", method: "estimate", fields: ["investedPaise", "startDate", "valuePaise", "valueDate", "ratePct"] },
     cash: { label: "Cash / wallet", cls: "gold_other", method: "manual", fields: ["valuePaise", "valueDate"] },
     lent: { label: "Money lent", cls: "gold_other", method: "manual", fields: ["valuePaise", "valueDate", "maturityDate"] },
     other: { label: "Other asset", cls: "gold_other", method: "manual", fields: ["institution", "valuePaise", "valueDate", "investedPaise"] },
@@ -1195,6 +1195,13 @@ var JhapiCore = (() => {
     switch (info.method) {
       case "manual":
         return manual();
+      case "estimate": {
+        const p = propertyValue(h, today);
+        if (!p) return { valuePaise: 0, method: "estimate", asOf: "", detail: "", missing: "Enter what you paid or a recent valuation" };
+        const from = p.fromValuation ? "Valued" : "Bought for";
+        const base = `${from} ${shortRupees(p.basePaise)}${p.baseDate ? ` on ${p.baseDate}` : ""}`;
+        return p.grown ? { valuePaise: p.valuePaise, method: "estimate", asOf: today, detail: `${base}, grown at ${h.ratePct}% a year` } : { valuePaise: p.valuePaise, method: "estimate", asOf: p.baseDate, detail: base };
+      }
       case "price": {
         if (h.units && h.pricePaise !== null) {
           try {
@@ -1259,6 +1266,21 @@ var JhapiCore = (() => {
         return { valuePaise: v.valuePaise, method: "calc", asOf: today, detail: v.matured ? "Matured: move the money or close this" : `Calculated at ${h.ratePct}%` };
       }
     }
+  }
+  var shortRupees = (p) => {
+    const r = p / 100;
+    if (r >= 1e7) return `₹${(r / 1e7).toFixed(2).replace(/\.?0+$/, "")} Cr`;
+    if (r >= 1e5) return `₹${(r / 1e5).toFixed(2).replace(/\.?0+$/, "")} L`;
+    return `₹${Math.round(r).toLocaleString("en-IN")}`;
+  };
+  function propertyValue(h, today) {
+    const fromValuation = h.valuePaise !== null;
+    const basePaise = fromValuation ? h.valuePaise : h.investedPaise;
+    const baseDate = fromValuation ? h.valueDate : h.startDate;
+    if (basePaise === null) return null;
+    if (!h.ratePct || !baseDate || baseDate >= today) return { valuePaise: basePaise, basePaise, baseDate, fromValuation, grown: false };
+    const years = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${baseDate}T00:00:00Z`)) / (365.25 * 864e5);
+    return { valuePaise: Math.round(basePaise * (1 + h.ratePct / 100) ** years), basePaise, baseDate, fromValuation, grown: true };
   }
   function summarise(holdings, today) {
     const live = holdings.filter((h) => !h.deleted);
@@ -1906,7 +1928,7 @@ var JhapiCore = (() => {
   }
 
   // src/core/version.ts
-  var SCRIPT_VERSION = 1;
+  var SCRIPT_VERSION = 2;
   return __toCommonJS(entry_exports);
 })();
 

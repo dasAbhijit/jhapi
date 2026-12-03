@@ -7,7 +7,7 @@ import { NotConnected, SyncLine } from '../ui/bits'
 import { healthOf, viewOf } from '../data/changesView'
 import { PriceStatus } from './Changes'
 
-const BADGE = { calc: 'CALC', price: 'PRICE', manual: 'MANUAL', loan: 'EMI' } as const
+const BADGE = { calc: 'CALC', price: 'PRICE', manual: 'MANUAL', loan: 'EMI', estimate: 'EST' } as const
 
 export default function Portfolio() {
   const { config, data, refreshPrices, refreshingPrices } = useStore()
@@ -91,7 +91,7 @@ export default function Portfolio() {
           {refreshingPrices ? 'Updating prices…' : 'Update prices now'}
         </button>
       )}
-      <p className="muted small">CALC = from rate and dates · PRICE = units × price (updated every morning for funds with an AMFI code and stocks with a symbol) · EMI = from the loan schedule · MANUAL = the value you entered. Estimates, not statements.</p>
+      <p className="muted small">CALC = from rate and dates · PRICE = units × price (updated every morning for funds with an AMFI code and stocks with a symbol) · EMI = from the loan schedule · EST = property grown from your latest valuation at your expected rate · MANUAL = the value you entered. Estimates, not statements.</p>
     </div>
   )
 }

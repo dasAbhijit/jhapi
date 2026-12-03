@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { CLASS_LABELS, HOLDING_TYPES, blankHolding, valueHolding, type Holding, type HoldingClass, type HoldingType } from '../core/holdings'
+import { CLASS_LABELS, HOLDING_TYPES, blankHolding, propertyGain, valueHolding, type Holding, type HoldingClass, type HoldingType } from '../core/holdings'
 import { formatRupees, parseINR } from '../core/money'
 import { useStore } from '../data/storeContext'
 import { todayIST } from '../data/summary'
@@ -11,6 +11,15 @@ type FieldKey = (typeof HOLDING_TYPES)[HoldingType]['fields'][number]
 const MONEY: FieldKey[] = ['investedPaise', 'valuePaise', 'pricePaise', 'monthlyPaise']
 
 function labelFor(k: FieldKey, type: HoldingType): string {
+  if (type === 'property') {
+    switch (k) {
+      case 'investedPaise': return 'Bought for (₹)'
+      case 'startDate': return 'Bought on'
+      case 'valuePaise': return 'Latest valuation (₹, leave empty to grow from the price paid)'
+      case 'valueDate': return 'Valued on'
+      case 'ratePct': return 'Expected growth (% a year)'
+    }
+  }
   const loan = HOLDING_TYPES[type].cls === 'liabilities'
   switch (k) {
     case 'institution': return loan ? 'Lender' : 'Bank, fund house or broker'
@@ -112,6 +121,7 @@ export default function HoldingEdit() {
   const preview = build()
   const today = todayIST()
   const v = typeof preview === 'string' ? null : valueHolding(preview, today)
+  const gain = typeof preview === 'string' || preview.type !== 'property' ? null : propertyGain(preview, today)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -119,6 +129,8 @@ export default function HoldingEdit() {
     if (typeof b === 'string') return setErr(b)
     // Units typed by hand are the full count today: purchase emails up to today are already in them.
     if (b.units && b.units !== existing?.units) b.unitsDate = today
+    // A new value typed without a new date is today's value.
+    if (fields.includes('valueDate') && b.valuePaise !== null && b.valuePaise !== (existing?.valuePaise ?? null) && b.valueDate === (existing?.valueDate ?? '')) b.valueDate = today
     saveHolding(b)
     nav('/portfolio')
   }
@@ -191,6 +203,18 @@ export default function HoldingEdit() {
           <strong className={v && v.valuePaise < 0 ? 'amt neg' : 'amt'}>{v && !v.missing ? formatRupees(v.valuePaise) : '—'}</strong>
         </div>
         <span className="row-sub">{typeof preview === 'string' ? preview : v?.missing ?? v?.detail}</span>
+        {gain && (
+          <div className="kv">
+            <span>Gain since bought</span>
+            <strong className={gain.gainPaise < 0 ? 'amt neg' : 'amt'}>
+              {gain.gainPaise >= 0 ? '+' : ''}{formatRupees(gain.gainPaise)}
+              {gain.cagrPct !== null ? ` · ${gain.cagrPct.toFixed(1)}% a year over ${gain.years.toFixed(1)} years` : ''}
+            </strong>
+          </div>
+        )}
+        {h.type === 'property' && (
+          <span className="row-sub">The value grows every day at your expected rate and counts in your net worth. When you get a new valuation, enter it here; the estimate restarts from it.</span>
+        )}
       </section>
       {err && <p className="banner err" role="alert">{err}</p>}
       <button type="submit" className="btn primary">Save</button>

@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { checkSender } from '../core/dkim'
+import { SCRIPT_VERSION } from '../core/version'
 import { REVIEW_TAB, RULES_TAB, STATEMENT_TAB, TXN_HEADERS, TXN_TAB } from '../core/sheetRows'
 import { CDSL, COIN, KFIN } from '../core/fundBuys.fixture'
 import { makeEnv, passAuth, type FakeMessage } from './fakeGoogle'
@@ -451,7 +452,7 @@ describe('price runs and daily values', () => {
     const r = env.call({ token, action: 'refreshPrices' })
     expect(r.priceRuns).toEqual([expect.objectContaining({ updated: 1, wanted: 2, priced: 1 })])
     expect(r.triggers).toEqual(['readInbox', 'refreshPrices'])
-    expect(r.scriptVersion).toBe(1)
+    expect(r.scriptVersion).toBe(SCRIPT_VERSION)
     expect(r.netWorth[0].values).toEqual({ f: 876500, x: 0 })
     expect(env.tab('Net worth')[1][9]).toBe('f:8765; x:0')
     // Runs are kept newest first, at most 14.

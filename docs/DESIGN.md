@@ -147,7 +147,8 @@ Amounts are **rupees** in the sheet and integer **paise** in the app. Dates are 
   - **CALC**: EPF, PPF and SSY from the balance on the start date, the rate and the monthly contribution; FD, NSC, KVP, SCSS, PO MIS and RD from their rate and dates.
   - **PRICE**: mutual funds, stocks, ETFs, SGBs and NPS from units × price.
   - **EMI**: loans from the amount, rate, months and first EMI date.
-  - **MANUAL**: gold, property, cash, money lent and anything else, from `Value`.
+  - **EST** (property): the latest valuation (`Value` on `Value date`), or the purchase price (`Invested` on `Start`) if there is none, grown at the expected `Rate` % a year, compounded, to today (`propertyValue`). A new valuation restarts the estimate; with no rate the figure stays flat. The edit screen also shows the gain since purchase and its yearly rate (`propertyGain`). The script's daily snapshot uses the same code, so net worth and its chart move with the estimate (script version 2).
+  - **MANUAL**: gold, cash, money lent and anything else, from `Value`. A new `Value` saved without a new date is dated today.
   - Typing a `Value` overrides the calculation for loans and market holdings, e.g. the outstanding amount from the lender's statement.
 - Liabilities count as negative.
 

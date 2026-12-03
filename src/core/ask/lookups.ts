@@ -222,7 +222,8 @@ export function runLookup(name: string, args: Record<string, unknown>, data: Ask
           id: h.id, name: h.name, type: h.type, type_label: HOLDING_TYPES[h.type].label, class: CLASS_LABELS[HOLDING_TYPES[h.type].cls], value_rupees: rs(v.valuePaise),
           code: h.code || null, units: h.units || null, price_rupees: h.pricePaise === null ? null : rs(h.pricePaise), rate_pct: h.ratePct, start_date: h.startDate || null, maturity_date: h.maturityDate || null,
           invested_rupees: h.investedPaise === null ? null : rs(h.investedPaise), monthly_sip_rupees: h.monthlyPaise ? rs(h.monthlyPaise) : null,
-          how: { calc: 'calculated from rate and dates', price: 'units × latest price', manual: 'value typed by the owner', loan: 'loan schedule' }[v.method], as_of: v.asOf || null,
+          how: { calc: 'calculated from rate and dates', price: 'units × latest price', manual: 'value typed by the owner', loan: 'loan schedule', estimate: 'latest valuation (or purchase price) grown at rate_pct a year' }[v.method], as_of: v.asOf || null,
+          ...(h.type === 'property' ? { last_valuation_rupees: h.valuePaise === null ? null : rs(h.valuePaise), last_valuation_date: h.valueDate || null } : {}),
           missing: v.missing ?? null,
         }
       })

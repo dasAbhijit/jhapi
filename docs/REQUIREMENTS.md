@@ -90,6 +90,7 @@ Every requirement starts as **Planned**. The milestone column refers to the buil
 | E12 | The owner can see whether the morning price job ran, and which prices are out of date | M5e | Auto (price health tests, script runs); Open for the first live mornings |
 | E10 | EPF, NPS and PPF contributions are added as they happen (PPF deposits from bank transfers, NPS contribution emails and NAVs, EPF passbook import) | M5d | Planned (DESIGN 7.1) |
 | E8 | The owner can import a CAS statement PDF for mutual funds and demat holdings; after that, fund values update every morning without another import | M8b | Auto (encrypted PDF through pdf.js, both layouts, import into the sheet, morning prices by ISIN); Open for the owner's own CAS |
+| E8a | A property is entered with its purchase price and date, its latest valuation and an expected growth %. Its value today (and in net worth and the daily snapshot) is the latest valuation grown at that rate; a new valuation restarts it; the gain since purchase is shown | M5f | Auto (property valuation tests); Open for the owner's property |
 
 ### F. Net worth
 
